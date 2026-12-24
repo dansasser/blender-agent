@@ -22,7 +22,7 @@ Animation Quality Control includes its measurements. It requires no second MCP s
 
 ## 1 · Open a terminal and check the package
 
-Extract the entire agent ZIP. Open the folder containing README.md and tools. On Windows, right-click empty space in that folder and choose **Open in Terminal**. On macOS or Linux, open Terminal, type `cd ` followed by the dragged folder, and press Return. Run one line at a time.
+Extract the entire agent ZIP. Open the folder containing [README.md](../README.md) and [tools](../tools). On Windows, right-click empty space in that folder and choose **Open in Terminal**. On macOS or Linux, open Terminal, type `cd ` followed by the dragged folder, and press Return. Run one line at a time.
 
 ```sh
 python --version
@@ -42,11 +42,11 @@ python -B tools/agent.py --init ../MyProject
 python -B tools/agent.py --project ../MyProject
 ```
 
-Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in PROJECT.md and USER.md. LEARNING.md is for lessons along the way. AGENTS.md tells your agent app where this package is, so it reads the agent’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
+Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in [PROJECT.md](../templates/project/PROJECT.md) and [USER.md](../templates/project/USER.md). [LEARNING.md](../templates/project/LEARNING.md) is for lessons along the way. [AGENTS.md](../templates/project/AGENTS.md) tells your agent app where this package is, so it reads the agent’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
 
 ## 3 · Give the agent its skills
 
-Each app looks for skills in a particular folder inside your project. Create that folder, then copy in the skills you need from this package’s `skills` folder. Copy **whole folders** and leave the package as it is.
+Each app looks for skills in a particular folder inside your project. Create that folder, then copy in the skills you need from this package’s [skills](../skills) folder. Copy **whole folders** and leave the package as it is.
 
 | Agent app | Folder in your project | How to see what it found |
 |---|---|---|
@@ -83,7 +83,29 @@ Start the app from your project folder and check the names. If the same skill is
 git clone https://github.com/dansasser/blender-agent.git
 ```
 
-Then ask Grok Bot to read the package’s `AGENTS.md` and load the skills from its `skills` folder. Keep the package folder together and unchanged, and keep each film in its own project folder beside it.
+Then ask Grok Bot to read the package’s [AGENTS.md](../AGENTS.md) and load the skills from its [skills](../skills) folder. Keep the package folder together and unchanged, and keep each film in its own project folder beside it.
+
+**Install as a plugin instead.** Claude Code and Codex can install the nine skills as a plugin from this repository, so you do not have to copy them into each project.
+
+Claude Code: this repository is its own plugin marketplace, defined in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the plugin described in [.claude-plugin/plugin.json](../.claude-plugin/plugin.json). Inside Claude Code, run:
+
+```text
+/plugin marketplace add dansasser/blender-agent
+/plugin install blender-agent@dansasser-blender-agent
+```
+
+Codex: the repository includes [.codex-plugin/plugin.json](../.codex-plugin/plugin.json), which packages the [skills](../skills) folder as a Codex plugin. Add the repository as a plugin marketplace, then install Blender Agent from it:
+
+```sh
+codex plugin marketplace add dansasser/blender-agent
+codex plugin add blender-agent@dansasser-blender-agent
+```
+
+You can also install it from the Plugins Directory in the ChatGPT desktop app, or copy the skills as described above.
+
+OpenCode needs no plugin. It finds skills on its own in `.agents/skills`, `.claude/skills` and `.opencode/skills`.
+
+A plugin gives your agent the skills. It does not connect Blender, so continue with step 4.
 
 ## 4 · Start the Blender side
 
@@ -185,14 +207,14 @@ When you need the path editor, download `editable_motion_paths-2.0.8.zip` from t
 
 ## 7 · Sound apps, when you get there
 
-You can do everything up to the voices without these. For voices and music beds, bring your own tools and name them in PROJECT.md.
+You can do everything up to the voices without these. For voices and music beds, bring your own tools and name them in [PROJECT.md](../templates/project/PROJECT.md).
 
 - **Voices:** ElevenLabs, OpenAI TTS, a local open-source voice model such as Piper or Kokoro, or recorded human voice actors.
 - **Music beds:** Freesound for Creative Commons licensed music and effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses.
 - **Sound effects and finishing music:** [LoopCraft](https://github.com/storytold/loopcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
 - **Mixing and mastering:** [SoundCraft](https://github.com/storytold/soundcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
 
-If your project uses other sound or mixing apps, name them in PROJECT.md. Check each tool's license before you publish.
+If your project uses other sound or mixing apps, name them in [PROJECT.md](../templates/project/PROJECT.md). Check each tool's license before you publish.
 
 ### LoopCraft and SoundCraft: install and connect
 

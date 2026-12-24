@@ -1,3 +1,5 @@
+![AI + Blender — Create, Experiment, Share](docs/assets/ai-plus-blender-banner.jpg)
+
 # Blender Agent
 
 [![Release](https://img.shields.io/badge/release-v009-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v009)
@@ -7,14 +9,15 @@
 ![Works with](https://img.shields.io/badge/works%20with-Grok%20Bot%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude%20Code-111827?style=flat-square)
 [![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
 [![BlenderBot on Grok Bot](https://img.shields.io/badge/Grok%20Bot-BlenderBot-111827?style=flat-square)](https://x.ai/bot/DlalU6n6kozj38wz-SaeL)
+[![AI + Blender Facebook Group](https://img.shields.io/badge/Facebook%20Group-AI%20%2B%20Blender-1877F2?style=flat-square&logo=facebook&logoColor=white)](https://www.facebook.com/groups/2224988858094675)
 
 **A portable AI agent for Blender video production. You direct.**
 
 Blender Agent gives an AI agent everything it needs to make videos in Blender under your direction: its instructions, nine production skills, an illustrated playbook and a package checker. It connects to Blender through the Blender Lab MCP server and runs in Grok Bot, Codex, OpenCode or Claude Code. It sets up and checks assets and stages, builds facial rigs and expressions, animates characters, measures motion quality, renders and assembles clips, and handles voices, sound design and the final mix. It shows you a few seconds at a time and waits for your approval before moving on.
 
-**[Read the illustrated playbook](playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
+**[Read the illustrated playbook](https://dansasser.github.io/blender-agent/playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
 
-Open `playbook/Studio.html` in a browser. All the pictures and guides are inside it, so that one file works offline. On GitHub, download it or open the repository copy from your computer.
+The illustrated playbook opens live at [dansasser.github.io/blender-agent/playbook/Studio.html](https://dansasser.github.io/blender-agent/playbook/Studio.html). The offline single-file copy is also in the repo at [playbook/Studio.html](playbook/Studio.html). All the pictures and guides are inside it, so that one file works offline. On GitHub, download it or open the repository copy from your computer.
 
 ## BlenderBot on Grok Bot
 
@@ -28,7 +31,7 @@ Install it and, on first open, its built-in `getting-started` onboarding takes o
 - **Nine skills**, from setting the stage to the final mix.
 - **The playbook**, an illustrated guide to the ten parts of a production.
 - **A project starter** in [templates/project](templates/project/PROJECT.md), so every film gets its own brief, preferences and learning record.
-- **A package checker**, `tools/agent.py`, which confirms the release is complete and unchanged.
+- **A package checker**, [tools/agent.py](tools/agent.py), which confirms the release is complete and unchanged.
 
 | Skill | Job |
 |---|---|
@@ -62,6 +65,30 @@ You supply Blender, the connection to it and one agent app. Voices, effects and 
 Both work well alongside Blender for sound design, music and mixing, and both have built-in MCP servers, so an agent can drive them directly. Other Crafting Apps, such as PhotoCraft, TextureCraft and MaterialCraft, can help with images, textures and materials for your scenes.
 
 These tools are optional. If you prefer, name another audio tool in your project brief. For voices, bring your own voice or text-to-speech tool, such as ElevenLabs, OpenAI TTS, a local open-source model such as Piper or Kokoro, or recorded human voices. See the [technology stack](docs/TOOL_STACK.md) and [setup guide](playbook/SETUP.md) for details.
+
+## Install as a plugin
+
+If you use Claude Code or Codex, you can install the nine [skills](skills) as a plugin straight from this repository instead of copying them into a project.
+
+**Claude Code.** This repository is its own plugin marketplace, defined in [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json), with the plugin described in [.claude-plugin/plugin.json](.claude-plugin/plugin.json). Inside Claude Code, run:
+
+```text
+/plugin marketplace add dansasser/blender-agent
+/plugin install blender-agent@dansasser-blender-agent
+```
+
+**Codex.** The repository includes [.codex-plugin/plugin.json](.codex-plugin/plugin.json), which packages the [skills](skills) folder as a Codex plugin. Add the repository as a plugin marketplace, then install Blender Agent from it:
+
+```sh
+codex plugin marketplace add dansasser/blender-agent
+codex plugin add blender-agent@dansasser-blender-agent
+```
+
+You can also install it from the Plugins Directory in the ChatGPT desktop app, or keep copying the skills into your project as [playbook/SETUP.md](playbook/SETUP.md) describes. Codex also reads [AGENTS.md](AGENTS.md) when it works inside the package or a project.
+
+**OpenCode** needs no plugin. It finds skills on its own in `.agents/skills`, `.claude/skills` and `.opencode/skills`, and reads [AGENTS.md](AGENTS.md).
+
+A plugin gives your agent the skills and instructions. It does not connect Blender. You still set up the Blender Lab MCP server on your computer by following [playbook/SETUP.md](playbook/SETUP.md).
 
 ## Quick start
 
@@ -102,8 +129,10 @@ skills/            the nine skills, with references and helper scripts
 playbook/          illustrated playbook (Studio.html), setup, readiness and field guide
 templates/project/ starter files for a new film project
 tools/agent.py     package checker and project starter
-docs/              technology stack
+docs/              technology stack and images
 manifest.json      SHA-256 of every packaged file, used by the checker
+.claude-plugin/    Claude Code plugin and marketplace manifests
+.codex-plugin/     Codex plugin manifest
 LICENSE            MIT License
 ```
 
@@ -118,6 +147,10 @@ Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser)
 - [Dan on GitHub](https://github.com/dansasser)
 - [Gorombo](https://gorombo.com/)
 - [Issues](https://github.com/dansasser/blender-agent/issues)
+
+## Community
+
+Share your renders, experiments and questions in the [AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675). It is a friendly place to show what you made, see what others are trying, and get help with setup.
 
 ## License
 

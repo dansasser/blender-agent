@@ -1,0 +1,23 @@
+{
+  "name": "blender-agent",
+  "version": "0.9.0",
+  "description": "A portable AI agent for Blender video production: staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
+  "author": {
+    "name": "Daniel T. Sasser II",
+    "url": "https://gorombo.com/"
+  },
+  "homepage": "https://github.com/dansasser/blender-agent",
+  "repository": "https://github.com/dansasser/blender-agent",
+  "license": "MIT",
+  "keywords": ["blender", "animation", "video-production", "skills"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Blender Agent",
+    "shortDescription": "Blender video production under your direction.",
+    "longDescription": "A portable AI agent for Blender video production: staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
+    "developerName": "Daniel T. Sasser II",
+    "category": "Productivity",
+    "capabilities": [],
+    "websiteURL": "https://gorombo.com/"
+  }
+}
