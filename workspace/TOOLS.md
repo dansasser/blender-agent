@@ -12,8 +12,8 @@
 | Measure grips, sliding and contact | `animation-quality-control` |
 | Draft, join, lock and check clips | `clip-production` with FFmpeg |
 | Voices | `voice-production` with the project's own voice tool, such as ElevenLabs, OpenAI TTS, Piper, Kokoro or a recorded actor |
-| Effects | `sound-design` with the project's own sound tool, such as Freesound, a local DAW or synthesizer, or a public AI audio tool |
-| Mix, music and master | `mix-and-master` with FFmpeg, Blender's Video Sequence Editor, Audacity, Reaper or DaVinci Resolve Fairlight |
+| Effects | `sound-design` with LoopCraft |
+| Mix, music and master | `mix-and-master` with SoundCraft |
 
 Versions and requirements are in the [technology stack](../docs/TOOL_STACK.md). Setup is in the [setup guide](../playbook/SETUP.md).
 

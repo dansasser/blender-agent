@@ -45,6 +45,17 @@ You supply Blender, the connection to it and one agent app. Voices, effects and 
 - Grok Bot, Codex, OpenCode or Claude Code
 - FFmpeg with ffprobe, for clips and sound
 
+## Optional companion tools (ArtCraft Crafting Apps)
+
+[ArtCraft](https://getartcraft.com/) makes the Crafting Apps, a suite of free, open-source creative tools. You can browse and install the whole suite from [getartcraft.com](https://getartcraft.com/) or the [storytold GitHub organization](https://github.com/storytold).
+
+- [LoopCraft](https://github.com/storytold/loopcraft) designs sound effects and music.
+- [SoundCraft](https://github.com/storytold/soundcraft) places, mixes and masters multitrack sound.
+
+Both work well alongside Blender for sound design, music and mixing, and both have built-in MCP servers, so an agent can drive them directly. Other Crafting Apps, such as PhotoCraft, TextureCraft and MaterialCraft, can help with images, textures and materials for your scenes.
+
+These tools are optional. If you prefer, name another audio tool in your project brief. For voices, bring your own voice or text-to-speech tool, such as ElevenLabs, OpenAI TTS, a local open-source model such as Piper or Kokoro, or recorded human voices. See the [technology stack](docs/TOOL_STACK.md) and [setup guide](playbook/SETUP.md) for details.
+
 ## Quick start
 
 Download the release ZIP, or clone the repository:

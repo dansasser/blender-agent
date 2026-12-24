@@ -185,12 +185,13 @@ When you need the path editor, download `editable_motion_paths-2.0.8.zip` from t
 
 ## 7 · Sound apps, when you get there
 
-You can do everything up to the voices without these. Blender Agent does not include voice, sound or mixing apps, so bring your own and name them in PROJECT.md.
+You can do everything up to the voices without these. For voices and music beds, bring your own tools and name them in PROJECT.md.
 
 - **Voices:** ElevenLabs, OpenAI TTS, a local open-source voice model such as Piper or Kokoro, or recorded human voice actors.
-- **Sound effects and music beds:** Freesound for Creative Commons licensed effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses.
-- **Mixing and mastering:** FFmpeg, which is already required, Blender's built-in Video Sequence Editor, Audacity, which is free and open source, or Reaper or DaVinci Resolve Fairlight.
+- **Music beds:** Freesound for Creative Commons licensed music and effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses.
+- **Sound effects and finishing music:** [LoopCraft](https://github.com/storytold/loopcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
+- **Mixing and mastering:** [SoundCraft](https://github.com/storytold/soundcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
 
-Install and sign in to each tool by following its own instructions. If a tool connects to your agent app, connect it that way, then ask the agent to list the tools it can see. Check each tool's license before you publish.
+Install LoopCraft and SoundCraft and connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other sound or mixing apps, name them in PROJECT.md. Check each tool's license before you publish.
 
 **Next** · [Check readiness](READINESS.md) before asking the agent to edit anything.
