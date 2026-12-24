@@ -53,7 +53,7 @@ Compare the live object names with the **Outliner**, the list in the upper right
 | `sound-design` | Build effects on exact frames |
 | `mix-and-master` | Balance voices, effects and music and measure the master |
 
-Ask which skills your current job needs. Being in the ZIP doesn’t mean a skill is installed, so have the agent confirm it can use each one. A tool called Rigger was left out because it changed the shape of finished characters in testing.
+Ask which skills your current job needs. Being in the ZIP doesn’t mean a skill is installed, so have the agent confirm it can use each one.
 
 **Ready to proceed** when the agent can identify the correct scene, the intended saved copy and the tools for the requested job. If you’re discussing an idea, say so. An agent should wait for an assignment before building it.
 
@@ -250,7 +250,7 @@ The agent used 19 inspection cameras. Those are for looking around. They aren’
 
 ## 7 Voices
 
-**Demonstrated on the first cut.** Use the `voice-production` skill. The studio makes its voices with a separate voice service. Check that your project has access and has approved it.
+**Demonstrated on the first cut.** Use the `voice-production` skill. Bring your own voice tool, such as ElevenLabs, OpenAI TTS, a local open-source voice model such as Piper or Kokoro, or recorded human voice actors. Check that your project has access to it and has approved it.
 
 > **Ask the agent** · From the approved script, group the exact lines by character. Give me clean voice auditions with no music or effects. Let me choose before recording the rest.
 
@@ -299,7 +299,7 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 
 ## 9 Sound and music
 
-**Demonstrated on the first cut. The final master is still to come.** Use the `sound-design` and `mix-and-master` skills. LoopCraft makes the effects. SoundCraft puts everything together and mixes it. Start by listening to the voices with the locked picture. Add one layer at a time so the director can hear what each contributes.
+**Demonstrated on the first cut. The final master is still to come.** Use the `sound-design` and `mix-and-master` skills with your own sound and mixing tools. For effects and music, public options include Freesound for Creative Commons licensed effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses. For mixing, public options include FFmpeg, which is already required, Blender's built-in Video Sequence Editor, Audacity, which is free and open source, or Reaper or DaVinci Resolve Fairlight. Start by listening to the voices with the locked picture. Add one layer at a time so the director can hear what each contributes.
 
 ![Listening passes for voices, effects, music and the complete mix.](images/sound-passes.svg)
 
@@ -309,9 +309,9 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 
 | Pass | Agent work | Director listens for |
 |---|---|---|
-| Effects | Design effects in LoopCraft on exact frames, then place them against picture in SoundCraft. Record the source and license of any outside sample | Do the steps sound like steps? Does the ring stop when the receiver reaches his ear? |
-| Music | Generate an instrumental backing track with the project's music service and fit it to the picture. After approval, compose over it in LoopCraft | Does the music support the change in mood while leaving words and key sounds audible? |
-| Mix and master | Balance voices, then effects, then music in SoundCraft. Check the agreed delivery levels | Can you understand every line on headphones and a phone speaker? |
+| Effects | Design or find effects with the project's sound tool on exact frames, then place them against picture in the mixing tool. Record the source and license of any outside sample | Do the steps sound like steps? Does the ring stop when the receiver reaches his ear? |
+| Music | Make an instrumental backing track with the project's music tool and fit it to the picture. After approval, finish the ending with that tool | Does the music support the change in mood while leaving words and key sounds audible? |
+| Mix and master | Balance voices, then effects, then music in the project's mixing tool. Check the agreed delivery levels | Can you understand every line on headphones and a phone speaker? |
 
 **Three notes that changed the sound.**
 

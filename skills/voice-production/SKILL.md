@@ -5,7 +5,7 @@ description: Cast and record character voices for a film, then check every take.
 
 # Voice Production
 
-Every character needs one voice the director chose by ear, and every line must fit its place in the picture. Confirm the voice service the project uses and that the director has approved it. The studio uses the voice service named in the project brief. Ask before spending credits.
+Every character needs one voice the director chose by ear, and every line must fit its place in the picture. Bring your own voice tool. Public options include ElevenLabs, OpenAI TTS, a local open-source voice model such as Piper or Kokoro, or recorded human voice actors. Confirm the voice tool the project uses and that the director has approved it. Ask before spending credits.
 
 ## Cast
 

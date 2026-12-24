@@ -5,7 +5,7 @@ description: Assemble voices, effects and music against a film, balance them and
 
 # Mix and Master
 
-The audience must understand every word on a phone speaker. Build the mix in SoundCraft in this order: voices, effects, music. Save each session and bounce under a new number.
+The audience must understand every word on a phone speaker. Build the mix in this order: voices, effects, music. Use the mixing tool the project has approved. Public options include FFmpeg, which is already required, Blender's built-in Video Sequence Editor, Audacity, which is free and open source, or Reaper or DaVinci Resolve Fairlight. Save each session and bounce under a new number.
 
 ## Voices first
 
@@ -28,8 +28,8 @@ Starting levels from the first film, measured against the voices. The director's
 | Music | About 15 dB |
 
 - Send only the voice coming **out of** a phone through the telephone filter.
-- The studio gets its music bed from the project's music service. Make at least two, instrumental, and let the director hear each under the film.
-- A generated bed can stop before the film does. Check its length. After the director picks one, compose over it in LoopCraft to finish the ending.
+- Use the music source the project has approved. Public options include Freesound for Creative Commons licensed effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses. Make at least two, instrumental, and let the director hear each under the film.
+- A generated bed can stop before the film does. Check its length. After the director picks one, finish the ending with the project's music or sound tool, or extend and fade the bed with FFmpeg.
 - Room noise stays out. The director called it static.
 
 ## Master

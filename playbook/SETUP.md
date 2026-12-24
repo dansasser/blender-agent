@@ -18,7 +18,7 @@ The **agent app** is where you talk to the agent. Use Grok Bot, Codex, OpenCode 
 | [FFmpeg](https://ffmpeg.org/download.html) | Making and checking video and sound files | Your computer |
 | [Editable Motion Paths](https://github.com/J4m1ns/Editable-Motion-Paths/releases/tag/v2.0.8) 2.0.8 | Only for edits using the motion path skill | Blender extension |
 
-Animation Quality Control includes its measurements. It requires no second MCP server. Rigger is experimental and excluded from this release.
+Animation Quality Control includes its measurements. It requires no second MCP server.
 
 ## 1 · Open a terminal and check the package
 
@@ -185,6 +185,12 @@ When you need the path editor, download `editable_motion_paths-2.0.8.zip` from t
 
 ## 7 · Sound apps, when you get there
 
-You can do everything up to the voices without these. Voices and music beds come from the voice service named in the project brief. LoopCraft designs effects and SoundCraft mixes. Each has its own install and sign-in. Connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other apps, name them in PROJECT.md.
+You can do everything up to the voices without these. Blender Agent does not include voice, sound or mixing apps, so bring your own and name them in PROJECT.md.
+
+- **Voices:** ElevenLabs, OpenAI TTS, a local open-source voice model such as Piper or Kokoro, or recorded human voice actors.
+- **Sound effects and music beds:** Freesound for Creative Commons licensed effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses.
+- **Mixing and mastering:** FFmpeg, which is already required, Blender's built-in Video Sequence Editor, Audacity, which is free and open source, or Reaper or DaVinci Resolve Fairlight.
+
+Install and sign in to each tool by following its own instructions. If a tool connects to your agent app, connect it that way, then ask the agent to list the tools it can see. Check each tool's license before you publish.
 
 **Next** · [Check readiness](READINESS.md) before asking the agent to edit anything.

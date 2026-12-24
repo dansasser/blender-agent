@@ -1,11 +1,11 @@
 ---
 name: sound-design
-description: Design film sound effects timed to picture. Use for phone rings, dial tones, footsteps, tools, wheels, screen taps, whooshes and pops, for effects that sound synthetic or hissy, and for building a cue list from frame numbers in LoopCraft.
+description: Design film sound effects timed to picture. Use for phone rings, dial tones, footsteps, tools, wheels, screen taps, whooshes and pops, for effects that sound synthetic or hissy, and for building a cue list from frame numbers.
 ---
 
 # Sound Design
 
-Each sound should help the audience follow the story and land on its exact frame. **LoopCraft designs the sounds. SoundCraft puts them together and mixes them.** Confirm both are connected before you start.
+Each sound should help the audience follow the story and land on its exact frame. Bring your own sound tool. Public options include Freesound for Creative Commons licensed effects, a local DAW or synthesizer, or public AI audio and music tools such as ElevenLabs Sound Effects or Suno, subject to their licenses. Placing and mixing the sounds is covered by the `mix-and-master` skill. Confirm the project's sound tool is available and approved before you start.
 
 ## Make the cue list from the picture
 
@@ -15,15 +15,9 @@ In the first film the phone rings until the receiver **reaches his ear**, then h
 
 ## Build them
 
-Write the plan as shown at the top of [cues.py](scripts/cues.py), then run it.
+Write the cue list as a plan: each sound, the frames where it starts and stops, and how it should sound. Then build or find each sound with the project's sound tool, following that tool's own instructions. Save the project and export one file per sound, all starting at frame 0 and all as long as the film. Recipes that worked are in [the sound notes](references/recipes.md).
 
-```sh
-python cues.py sounds-v001.json sounds-v001.lcscript
-```
-
-Run the script in a new LoopCraft project with its `run_script` tool. Save the project and export one file per sound, all starting at frame 0 and all as long as the film. Recipes that worked are in [the sound notes](references/recipes.md).
-
-Give every version a new number. Keep the plan, the script, the project and the exports together. If you use an outside recording, save its source and license.
+Give every version a new number. Keep the plan, the project and the exports together. If you use an outside recording, save its source and license.
 
 ## Let the director hear it
 
