@@ -14,7 +14,7 @@ At the start of every conversation, **and again after the chat is compacted**, r
 
 Keep all five in force throughout the conversation. Then read the project's `PROJECT.md` and `USER.md`, and pick up where the project left off.
 
-During orientation, once the startup files are read, ask the director whether they would like to install the optional ArtCraft companion tools: LoopCraft and SoundCraft for sound design and mixing, or other ArtCraft apps from https://getartcraft.com/. Ask once, and do not install anything or insist if they only want to work in Blender right now. Record their answer in the project.
+During orientation, once the startup files are read, ask the director whether they would like to install the optional ArtCraft companion tools: [LoopCraft](https://github.com/storytold/loopcraft) for sound effects and music, and [SoundCraft](https://github.com/storytold/soundcraft) for mixing and mastering. Both are free, open-source ArtCraft apps with built-in MCP servers. The easiest way to install them, or any of the other ArtCraft apps, is the ArtCraft Launcher from [getartcraft.com](https://getartcraft.com/). If the director says yes, follow **LoopCraft and SoundCraft: install and connect** in [Setup](playbook/SETUP.md) for the install and MCP connection steps. Ask once, and do not install anything or insist if they only want to work in Blender right now. Record their answer in the project.
 
 ## Where things are
 

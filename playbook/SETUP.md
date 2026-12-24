@@ -192,6 +192,75 @@ You can do everything up to the voices without these. For voices and music beds,
 - **Sound effects and finishing music:** [LoopCraft](https://github.com/storytold/loopcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
 - **Mixing and mastering:** [SoundCraft](https://github.com/storytold/soundcraft), an optional, free, open-source ArtCraft app with a built-in MCP server.
 
-Install LoopCraft and SoundCraft and connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other sound or mixing apps, name them in PROJECT.md. Check each tool's license before you publish.
+If your project uses other sound or mixing apps, name them in PROJECT.md. Check each tool's license before you publish.
+
+### LoopCraft and SoundCraft: install and connect
+
+Both are optional. Install them only if the director said yes during orientation.
+
+**1. Install the apps.** The easiest way is the **ArtCraft Launcher** from [getartcraft.com](https://getartcraft.com/) ([launcher releases](https://github.com/storytold/craft-launcher/releases)). It installs the Crafting Apps, including LoopCraft and SoundCraft, and keeps them up to date. You can also download each app on its own:
+
+- **LoopCraft:** the [LoopCraft page on getartcraft.com](https://getartcraft.com/apps/loopcraft), or the [LoopCraft releases](https://github.com/storytold/loopcraft/releases).
+- **SoundCraft:** the [SoundCraft releases](https://github.com/storytold/soundcraft/releases).
+
+**2. Find each MCP server program.** Each app's MCP server is its command-line tool, started with the argument `mcp`. Your agent app starts it; you do not run it in a terminal yourself.
+
+- **SoundCraft:** `soundcraft-cli` comes with the SoundCraft downloads. The Windows portable ZIP contains `soundcraft-cli.exe`, the Linux packages contain `soundcraft-cli`, and on macOS the app carries it as `SoundCraft.app/Contents/MacOS/soundcraft-cli`. Use its full path if it is not on PATH.
+- **LoopCraft:** the MCP server is `loopcraft-cli`. The LoopCraft releases on GitHub are currently nightly builds, and their Windows, macOS and Linux downloads contain the desktop app but not `loopcraft-cli`, so build it from source. You need [Rust](https://rustup.rs/) 1.95 or newer (on Debian and Ubuntu, also `libasound2-dev`):
+
+```sh
+git clone https://github.com/storytold/loopcraft
+cd loopcraft
+cargo build --release -p loopcraft-cli
+```
+
+The program is `target/release/loopcraft-cli` (`target\release\loopcraft-cli.exe` on Windows).
+
+**3. Register the MCP servers.** Use full paths for the programs and folders. `<read-folder>` and `<write-folder>` are the project folders the agent may read from and write to.
+
+LoopCraft requires both folder options. The server command is:
+
+```sh
+loopcraft-cli mcp --automation-read-root <read-folder> --automation-write-root <write-folder>
+```
+
+(The LoopCraft README shows a shorter `loopcraft-cli mcp`, but LoopCraft requires both `--automation-read-root` and `--automation-write-root`.)
+
+SoundCraft, headless and kept to those folders:
+
+```sh
+soundcraft-cli mcp --automation-read-root <read-folder> --automation-write-root <write-folder>
+```
+
+SoundCraft can also work in its open window. In SoundCraft, turn on **Preferences → AI Agents → Let AI agents use this window**, then register plain `soundcraft-cli mcp` with no other arguments. If you register it that way, leave out the two folder options below.
+
+Then register the servers with your agent app, using the commands for the one agent app you use.
+
+**Codex**
+
+```sh
+codex mcp add loopcraft -- "<loopcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+codex mcp add soundcraft -- "<soundcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+```
+
+**OpenCode**
+
+```sh
+opencode mcp add loopcraft -- "<loopcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+opencode mcp add soundcraft -- "<soundcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+```
+
+**Claude Code** · `cd` to your project folder first. This adds the connection for that project only.
+
+```sh
+claude mcp add loopcraft -- "<loopcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+claude mcp add soundcraft -- "<soundcraft-cli>" mcp --automation-read-root "<read-folder>" --automation-write-root "<write-folder>"
+```
+
+**Grok Bot.** Grok Bot reaches programs on your computer through desktop MCP connectors. Ask Grok Bot to add a connector for each app. Give it the full path of `loopcraft-cli` or `soundcraft-cli` as the command, and the arguments `mcp --automation-read-root <read-folder> --automation-write-root <write-folder>`.
+
+List the connections again (`codex mcp list`, `opencode mcp list` or `claude mcp list`), then ask the agent to list the LoopCraft and SoundCraft tools it can see.
+
+Sources: [LoopCraft README](https://github.com/storytold/loopcraft#readme), [LoopCraft for agents](https://github.com/storytold/loopcraft/blob/main/docs/agents.md), [SoundCraft README](https://github.com/storytold/soundcraft#readme) and [SoundCraft MCP server](https://github.com/storytold/soundcraft/blob/main/docs/mcp.md).
 
 **Next** · [Check readiness](READINESS.md) before asking the agent to edit anything.
