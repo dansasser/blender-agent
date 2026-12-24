@@ -5,7 +5,7 @@ description: Assemble, dress, revise, inspect or reset reusable Blender stages a
 
 # Stage Setup
 
-Deliver a versioned, populated Blender file the crew can reopen and inspect. Keep it independent of performance, editing and camera cuts. Respect the production's approved tools, locations, versioning, approval stages and render policy. Stay inside the requested phase.
+Deliver a versioned, populated Blender file the agent can reopen and inspect. Keep it independent of performance, editing and camera cuts. Respect the production's approved tools, locations, versioning, approval stages and render policy. Stay inside the requested phase.
 
 ## Choose the technical reference
 
@@ -30,7 +30,7 @@ Make an inventory by location of the cast, wardrobe, set dressing, support surfa
 - Work on a new numbered file. Preserve the original assets and all takes. Inspect any live scene before using it. Prefer a separate background session when starting from an existing file. Never clear or replace a user's open session.
 - Keep reusable set geometry linked by relative paths where the studio supports it. Give independently movable items editable local transforms. Append movable parts before linking a set that contains them, or use supported overrides. Exclude the original placeholders and duplicate actors, tools or vehicles. Verify cameras and lights inherited from source collections.
 - Existing cuts can supply poses and assembled props. Evaluate each pose at its own reference time and transfer it to the static stage. Preserve world transforms, local bone pose, object visibility and grip relationships. Exclude action tracks, cut markers, temporary shot fixes that no longer fit and hidden insert duplicates. After changing scenes, reacquire the active view layer before dependency updates.
-- Choose a layout that lets the crew inspect, light and reset each location without disturbing another. Record locations and origins. Save the complete starting arrangement independently of a take.
+- Choose a layout that lets the agent inspect, light and reset each location without disturbing another. Record locations and origins. Save the complete starting arrangement independently of a take.
 
 ## Put actors on their marks
 
@@ -38,7 +38,7 @@ Start with fixed surfaces, mounts, furniture and load-bearing props. Establish t
 
 Check evaluated geometry in world space, including collection instances and their transforms. Bounds are useful for screening. Use actual surfaces for close clearances and distinguish intended contact from unwanted intersection. Examples include the centerline and depth of a seated socket, each wheel on the floor, a receiver in its cradle, the two ends of a hanging cord, and fingers clear of a display. Check hidden duplicates and inherited scale if placement looks wrong. A static contact check cannot certify a future motion.
 
-Give the crew named inspection cameras for room geography, opposite angles and critical contacts. Keep the cameras independently movable. Use inspection stills to assess framing, light, reach and occlusion. These do not establish final cinematography.
+Give the agent named inspection cameras for room geography, opposite angles and critical contacts. Keep the cameras independently movable. Use inspection stills to assess framing, light, reach and occlusion. These do not establish final cinematography.
 
 ## Prove the reset
 

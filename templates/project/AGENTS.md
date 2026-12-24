@@ -1,6 +1,6 @@
 # Film project
 
-This folder is one film. The crew's instructions are in the Blender Agent folder:
+This folder is one film. The agent's instructions are in the Blender Agent folder:
 
 `{agent}`
 

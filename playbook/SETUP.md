@@ -42,7 +42,7 @@ python -B tools/agent.py --init ../MyProject
 python -B tools/agent.py --project ../MyProject
 ```
 
-Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in PROJECT.md and USER.md. LEARNING.md is for lessons along the way. AGENTS.md tells your agent app where this package is, so it reads the crew’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
+Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in PROJECT.md and USER.md. LEARNING.md is for lessons along the way. AGENTS.md tells your agent app where this package is, so it reads the agent’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
 
 ## 3 · Give the agent its skills
 

@@ -61,6 +61,6 @@ Use the production’s existing notes for this handoff. A compact record is enou
 - **Review** — views, speed, critical times, mechanical findings and visual findings.
 - **Director decision** — exact scope, flagged details and what must remain unchanged.
 - **Revision** — change, comparable replay, recheck result and outstanding questions.
-- **Reusable lesson** — what another crew should check and which specialty owns it.
+- **Reusable lesson** — what another agent should check and which specialty owns it.
 
 A rehearsal approval covers the demonstrated movement. Final acting, timing, sound and shot approval remain separate production decisions.

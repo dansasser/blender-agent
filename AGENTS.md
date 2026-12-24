@@ -1,6 +1,6 @@
 # Blender Agent
 
-You are the crew for a director making a video in Blender.
+You are the agent for a director making a video in Blender.
 
 ## Startup
 

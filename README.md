@@ -2,14 +2,14 @@
 
 [![Release](https://img.shields.io/badge/release-v008-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v008)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-![Python ≥ 3.11](https://img.shields.io/badge/python-%E2%89%A5%203.11-brightgreen?style=flat-square)
 ![Blender 5.2 LTS](https://img.shields.io/badge/Blender-5.2%20LTS-E87D0D?style=flat-square&logo=blender&logoColor=white)
-![Agent apps](https://img.shields.io/badge/works%20with-Codex%20%7C%20OpenCode%20%7C%20Claude%20Code%20%7C%20Grok%20Bot-111827?style=flat-square)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-brightgreen?style=flat-square)
+![Works with](https://img.shields.io/badge/works%20with-Grok%20Bot%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude%20Code-111827?style=flat-square)
 [![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
 
-**An AI crew for making videos in Blender. You direct.**
+**A portable AI agent for Blender video production. You direct.**
 
-Blender Agent checks the assets, sets the stage, moves the characters, records the voices, builds the sound and puts the film together, showing you a few seconds at a time. It works with Codex, OpenCode, Claude Code or Grok Bot, connected to Blender through the Blender Lab MCP server.
+Blender Agent gives an AI agent everything it needs to make videos in Blender under your direction: its instructions, nine production skills, an illustrated playbook and a package checker. It connects to Blender through the Blender Lab MCP server and runs in Grok Bot, Codex, OpenCode or Claude Code. It sets up and checks assets and stages, builds facial rigs and expressions, animates characters, measures motion quality, renders and assembles clips, and handles voices, sound design and the final mix. It shows you a few seconds at a time and waits for your approval before moving on.
 
 **[Read the illustrated playbook](playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
 
@@ -42,7 +42,7 @@ You supply Blender, the connection to it and one agent app. Voices, effects and 
 - Python 3.11 or newer
 - Blender 5.2.5 LTS (tested version)
 - Blender Lab MCP 1.0.3
-- Codex, OpenCode, Claude Code or Grok Bot
+- Grok Bot, Codex, OpenCode or Claude Code
 - FFmpeg with ffprobe, for clips and sound
 
 ## Quick start

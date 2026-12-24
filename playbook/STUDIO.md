@@ -6,7 +6,7 @@
 
 *Fig. 01* · **From the bay to the kitchen** · The socket must stay seated, the receiver must lift and the caller’s gaze must land on the screen.
 
-**You direct. The agent works as your crew.** Start by asking what you already have. A character, a tool and a furnished kitchen all belong in the asset library. You should be able to open the set tomorrow, change one thing and shoot another take.
+**You direct. The agent does the work.** Start by asking what you already have. A character, a tool and a furnished kitchen all belong in the asset library. You should be able to open the set tomorrow, change one thing and shoot another take.
 
 The examples come from a real film about a mechanic in a repair shop and a caller in her kitchen. The “Ask the agent” boxes are things you can say. Swap in your own characters and props.
 
@@ -23,7 +23,7 @@ The examples come from a real film about a mechanic in a repair shop and a calle
 | [9 · Sound and music](#9-sound-and-music) | What should the audience hear? | Demonstrated. Final master still to come |
 | [10 · Final review and delivery](#10-final-review-and-delivery) | Is this the exact file you want to release? | Drafts demonstrated. Final delivery still to come |
 
-**About the evidence.** The crew made a full 60-second cut with voices, effects and music, all as drafts. The director then chose to rebuild the film with better acting. The lessons here come from both. Nothing has been mastered or released yet, so the last steps are marked that way.
+**About the evidence.** The agent made a full 60-second cut with voices, effects and music, all as drafts. The director then chose to rebuild the film with better acting. The lessons here come from both. Nothing has been mastered or released yet, so the last steps are marked that way.
 
 **New to Blender?** Start with Part 1. **Already connected?** Go straight to the [asset inventory](#2-asset-library). **Coming back to a project?** Ask the agent to identify the last approved version, the latest candidate and the decision still waiting for you.
 
@@ -41,7 +41,7 @@ Give the agent the [package instructions](../AGENTS.md) and your project brief. 
 
 Compare the live object names with the **Outliner**, the list in the upper right of Blender. A background check opens the saved file, so it won’t show changes you haven’t saved. If the two answers don’t match, find out which version is right before anyone edits.
 
-| Skill to look for | What it helps the crew do |
+| Skill to look for | What it helps the agent do |
 |---|---|
 | `stage-setup` | Place assets, record starting positions, change a set and verify the reset |
 | `facial-rigging-and-expressions` | Fit controls and compare still expressions on a compatible character |
@@ -73,7 +73,7 @@ For each one, ask which version it is, what it can do, what’s been checked and
 
 For a new asset, check scale against its surroundings, recognizable part names, the material finish and the parts that should move separately. A **pivot** is the point a part rotates around. A sign can look perfect at rest and still turn around the wrong point.
 
-**What happened with the smartphone.** The side view showed a rim, but the front looked flat. The director wanted one physical phone that held up from every angle. The crew raised the case above the glass, recessed the display and checked the same object from three angles. On this model the lip measured 1.15 mm. The crew also checked that the thumb could tap the screen and swipe without catching the rim. The revised phone was approved.
+**What happened with the smartphone.** The side view showed a rim, but the front looked flat. The director wanted one physical phone that held up from every angle. The agent raised the case above the glass, recessed the display and checked the same object from three angles. On this model the lip measured 1.15 mm. The agent also checked that the thumb could tap the screen and swipe without catching the rim. The revised phone was approved.
 
 | Before | Revised | Three-quarter | Profile |
 | --- | --- | --- | --- |
@@ -91,9 +91,9 @@ For a new asset, check scale against its surroundings, recognizable part names, 
 
 > **Ask the agent** · Show me the whole location first. Then show where the actor stands, what they can reach and the route to the next action. Keep the cast and props on their marks while you change views.
 
-In the shop the crew needed space beneath the vehicle, past the bumper, through the office doorway and up to the telephone. A **mark** is a repeatable position for an actor, prop or camera. Start with the actor’s marks and the entire route. Check what the moving tool, hands and feet must clear.
+In the shop the agent needed space beneath the vehicle, past the bumper, through the office doorway and up to the telephone. A **mark** is a repeatable position for an actor, prop or camera. Start with the actor’s marks and the entire route. Check what the moving tool, hands and feet must clear.
 
-In the kitchen the crew reviewed a wide view of the cabinets, refrigerator, worktop and window, then the caller’s stance and phone grip. Both portrait and widescreen views came from the same location. The kitchen was approved before the revised face controls went onto the working stage.
+In the kitchen the agent reviewed a wide view of the cabinets, refrigerator, worktop and window, then the caller’s stance and phone grip. Both portrait and widescreen views came from the same location. The kitchen was approved before the revised face controls went onto the working stage.
 
 | Working wall | Reverse |
 | --- | --- |
@@ -103,9 +103,9 @@ In the kitchen the crew reviewed a wide view of the cabinets, refrigerator, work
 
 *Fig. 04* · **Walk around one kitchen** · Use the refrigerator, table and door as landmarks. The view across the table puts the caller in context.
 
-**Blender tip** · Changing cameras does not change the output dimensions. Check the shape of the frame in Output Properties on a copy. A cropped view can hide a vehicle that is parked correctly. Verify its position before asking the crew to move it.
+**Blender tip** · Changing cameras does not change the output dimensions. Check the shape of the frame in Output Properties on a copy. A cropped view can hide a vehicle that is parked correctly. Verify its position before asking the agent to move it.
 
-**Decision** · Can you picture the action happening here? Ask the crew to save and reopen the dressed set, show the important views again and identify anything still blocking the action. Leave final actor positions open until the script settles them.
+**Decision** · Can you picture the action happening here? Ask the agent to save and reopen the dressed set, show the important views again and identify anything still blocking the action. Leave final actor positions open until the script settles them.
 
 ## 4 Characters and props
 
@@ -117,7 +117,7 @@ A **rig** is the set of controls that moves a model. Ask for a sheet of expressi
 
 > **Ask the agent** · Show me his expressions out in the open and under the vehicle. Keep his working pose and tool grip. Show me her expressions in the kitchen with her eyes on the phone. Return both faces to neutral.
 
-The crew checked the mechanic’s eyelids, brows, gaze and mouth under the vehicle, then checked the caller with the phone. Compare each side of the face, the profile and the intended eye line. Look for a mouth that lifts off the cheek or a pupil that disappears when the head turns. Make sure he’s still holding the tool the same way. Still pictures show what the mouth can do. Lip sync comes later, with the real voice.
+The agent checked the mechanic’s eyelids, brows, gaze and mouth under the vehicle, then checked the caller with the phone. Compare each side of the face, the profile and the intended eye line. Look for a mouth that lifts off the cheek or a pupil that disappears when the head turns. Make sure he’s still holding the tool the same way. Still pictures show what the mouth can do. Lip sync comes later, with the real voice.
 
 | Concentration | Surprise | Relief |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ The crew checked the mechanic’s eyelids, brows, gaze and mouth under the vehic
 
 ### Give each prop its own test
 
-| Prop | What the crew tested | What to inspect |
+| Prop | What the agent tested | What to inspect |
 |---|---|---|
 | Removable cap | Four pieces moved together under one control | Does it stay fitted during movement and return to the same place after removal? |
 | Desk telephone | The receiver lifts from its cradle while the base stays put | Do both cord ends follow, and does the slack clear the counter? |
@@ -166,7 +166,7 @@ The agent makes you a short silent clip of every new movement and checks it firs
 
 ### Two decisions from the review room
 
-**Approved correction · Getting to his feet.** The first rise passed contact checks, but the front view showed his knees spreading too far. Simply pulling them inward made his shins cross the belt. The crew let the waist rise relative to the thighs and reduced the outward step. Peak knee spacing went from 791 mm to 422 mm on this character. The director approved the narrower rise after seeing the same motion from the front and side. The lesson is to watch how the whole body gets up. Those numbers are for this character only.
+**Approved correction · Getting to his feet.** The first rise passed contact checks, but the front view showed his knees spreading too far. Simply pulling them inward made his shins cross the belt. The agent let the waist rise relative to the thighs and reduced the outward step. Peak knee spacing went from 791 mm to 422 mm on this character. The director approved the narrower rise after seeing the same motion from the front and side. The lesson is to watch how the whole body gets up. Those numbers are for this character only.
 
 | Seated | Push off | Standing |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ The agent makes you a short silent clip of every new movement and checks it firs
 
 The next try kept the wrist in line with the forearm and let the receiver turn inside his fingers. It passed every measurement. The director still saw a problem on the replay: the hand was turning backward.
 
-The crew tried turning the arm the other way. The director still saw a twist. The arm was never the real problem. **The receiver was sitting the wrong way around in its cradle.** Once the crew turned it around, the hand could close on it and keep one fixed grip all the way to the ear. The director approved that lift.
+The agent tried turning the arm the other way. The director still saw a twist. The arm was never the real problem. **The receiver was sitting the wrong way around in its cradle.** Once the agent turned it around, the hand could close on it and keep one fixed grip all the way to the ear. The director approved that lift.
 
 That is worth remembering. When a movement won’t come right after two tries, stop adjusting it and look at how the scene is set up.
 
@@ -202,11 +202,11 @@ That is worth remembering. When a movement won’t come right after two tries, s
 
 ## 5 Script
 
-**Demonstrated on the first cut.** The director had already described the situation while the crew prepared the assets. Now you turn that into an agreed list of what we see, what people say and how they react. What you learned testing the assets will show what the story still needs.
+**Demonstrated on the first cut.** The director had already described the situation while the agent prepared the assets. Now you turn that into an agreed list of what we see, what people say and how they react. What you learned testing the assets will show what the story still needs.
 
 > **Ask the agent** · Go through the story with me one action at a time. Show what the audience sees and hears, which assets each action needs and where you still need a decision from me. Leave those choices open.
 
-In the shop story the telephone keeps ringing until the receiver reaches the mechanic’s ear. Then he hears a dial tone. From the kitchen, the audience sees the other end of that call. She ends it, looks at her phone and swipes to the next shop. That connection gives the crew a reason to check the receiver at his ear, the caller’s screen states and the moment her thumb touches the glass.
+In the shop story the telephone keeps ringing until the receiver reaches the mechanic’s ear. Then he hears a dial tone. From the kitchen, the audience sees the other end of that call. She ends it, looks at her phone and swipes to the next shop. That connection gives the agent a reason to check the receiver at his ear, the caller’s screen states and the moment her thumb touches the glass.
 
 | End the call | Choose the next shop |
 | --- | --- |
@@ -220,11 +220,11 @@ In the shop story the telephone keeps ringing until the receiver reaches the mec
 
 ## 6 Production stage
 
-**Demonstrated.** The crew put everyone on the set at the very first frame, so they could check the actors and the sets together. Once the script is approved, make sure those starting spots still fit the story. This arrangement of people, props and travel is called **blocking**.
+**Demonstrated.** The agent put everyone on the set at the very first frame, so they could check the actors and the sets together. Once the script is approved, make sure those starting spots still fit the story. This arrangement of people, props and travel is called **blocking**.
 
 > **Ask the agent** · Show me the production at the opening instant, including what’s outside the first camera view. Give me the camera guide, starting controls and reset instructions. Close and reopen a copy and show me that the marks hold.
 
-| Check | What the crew inspected in the working stage |
+| Check | What the agent inspected in the working stage |
 |---|---|
 | Shop | The mechanic under the vehicle, cap fitted, tool seated, boots and creeper clear |
 | Office and exterior | Receiver in its cradle, cord resting, sign facing the street, vehicles in the right positions |
@@ -232,7 +232,7 @@ In the shop story the telephone keeps ringing until the receiver reaches the mec
 | Cameras and light | Faces, hands, travel routes and room boundaries visible from useful angles |
 | Reset | The six movement controls back at their starting values and the original marks restored |
 
-The crew used 19 inspection cameras. Those are for looking around. They aren’t 19 shots. Moving a camera never moves the actors.
+The agent used 19 inspection cameras. Those are for looking around. They aren’t 19 shots. Moving a camera never moves the actors.
 
 | Bay | Socket | Office |
 | --- | --- | --- |
@@ -307,7 +307,7 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 
 > **Ask the agent** · Play the scene with only the voices first. Then let me hear the ratchet, the telephone and the handset in context. Hold the music until we’ve judged those cues.
 
-| Pass | Crew work | Director listens for |
+| Pass | Agent work | Director listens for |
 |---|---|---|
 | Effects | Design effects in LoopCraft on exact frames, then place them against picture in SoundCraft. Record the source and license of any outside sample | Do the steps sound like steps? Does the ring stop when the receiver reaches his ear? |
 | Music | Generate an instrumental backing track in Gorombo Connect and fit it to the picture. After approval, compose over it in LoopCraft | Does the music support the change in mood while leaving words and key sounds audible? |
@@ -343,7 +343,7 @@ If the planned music source cannot deliver a usable track, bring that decision b
 
 **Read the words over the picture.** Medium blue lettering disappeared because it was as bright as the sky behind it. Dark gray was readable, but the director didn’t like it. White letters with a dark shadow worked in both the close and wide shots. Check every frame the words are up, right to the end.
 
-**Blender tip** · Draft renders can leave a smaller resolution percentage or an old output folder selected. Have the crew confirm the final dimensions, 100% scale and new destination before a full render. Agree on the render method and expected time before a long run.
+**Blender tip** · Draft renders can leave a smaller resolution percentage or an old output folder selected. Have the agent confirm the final dimensions, 100% scale and new destination before a full render. Agree on the render method and expected time before a long run.
 
 For each check use **PASS** for confirmed success, **FAIL** for an observed defect and **OPEN** for missing evidence. The agent fixes what it can, checks again and then shows you. If a clip is silent, sound stays OPEN.
 
