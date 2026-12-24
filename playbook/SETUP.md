@@ -198,10 +198,12 @@ If your project uses other sound or mixing apps, name them in PROJECT.md. Check 
 
 Both are optional. Install them only if the director said yes during orientation.
 
-**1. Install the apps.** The easiest way is the **ArtCraft Launcher** from [getartcraft.com](https://getartcraft.com/) ([launcher releases](https://github.com/storytold/craft-launcher/releases)). It installs the Crafting Apps, including LoopCraft and SoundCraft, and keeps them up to date. You can also download each app on its own:
+**1. Install the apps.** Check the **ArtCraft Launcher** first. Download it from [getartcraft.com](https://getartcraft.com/) ([launcher releases](https://github.com/storytold/craft-launcher/releases)). It is the easiest way to install and update Crafting Apps, such as SoundCraft.
 
-- **LoopCraft:** the [LoopCraft page on getartcraft.com](https://getartcraft.com/apps/loopcraft), or the [LoopCraft releases](https://github.com/storytold/loopcraft/releases).
-- **SoundCraft:** the [SoundCraft releases](https://github.com/storytold/soundcraft/releases).
+**LoopCraft** is still in active development and may not appear in the ArtCraft Launcher yet. If it is not listed in the launcher, get it directly from its open-source GitHub repository. The direct GitHub locations for both apps:
+
+- **LoopCraft:** the [LoopCraft repository](https://github.com/storytold/loopcraft) and the [LoopCraft releases](https://github.com/storytold/loopcraft/releases), or the [LoopCraft page on getartcraft.com](https://getartcraft.com/apps/loopcraft).
+- **SoundCraft:** the [SoundCraft repository](https://github.com/storytold/soundcraft) and the [SoundCraft releases](https://github.com/storytold/soundcraft/releases).
 
 **2. Find each MCP server program.** Each app's MCP server is its command-line tool, started with the argument `mcp`. Your agent app starts it; you do not run it in a terminal yourself.
 
