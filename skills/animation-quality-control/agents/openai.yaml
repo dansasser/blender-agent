@@ -1,0 +1,4 @@
+interface:
+  display_name: "Animation Quality Control"
+  short_description: "Measure Blender contact, clearance and pose continuity"
+  default_prompt: "Use $animation-quality-control to check grip, clearance and planted feet across these poses."

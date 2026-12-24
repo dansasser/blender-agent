@@ -1,0 +1,4 @@
+interface:
+  display_name: "Facial Rigging and Expressions"
+  short_description: "Rig and test static Blender faces and speech shapes"
+  default_prompt: "Use $facial-rigging-and-expressions to build and check a character face while preserving the existing body and grip."

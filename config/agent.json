@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "playbook": "playbook/STUDIO.md",
+  "review": "playbook/ARTICULATION_REVIEW.md",
+  "workspace": "workspace",
+  "template": "templates/project",
+  "skills": [
+    "stage-setup",
+    "facial-rigging-and-expressions",
+    "character-articulation",
+    "editable-motion-paths",
+    "animation-quality-control",
+    "clip-production",
+    "voice-production",
+    "sound-design",
+    "mix-and-master"
+  ],
+  "tools": {
+    "blender": "BLENDER_BIN",
+    "ffmpeg": "FFMPEG_BIN"
+  }
+}

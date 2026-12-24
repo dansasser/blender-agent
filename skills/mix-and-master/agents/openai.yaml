@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mix and Master"
+  short_description: "Balance voices, effects and music, then master"
+  default_prompt: "Use $mix-and-master to place the approved voices and effects and measure the bounce."

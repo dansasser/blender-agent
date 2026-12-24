@@ -1,0 +1,4 @@
+interface:
+  display_name: "Character Articulation"
+  short_description: "Pose and move Blender characters so contacts hold"
+  default_prompt: "Use $character-articulation to pose this reach, keep the feet planted and check the whole path."

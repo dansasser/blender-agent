@@ -1,0 +1,107 @@
+# Blender Agent
+
+[![Release](https://img.shields.io/badge/release-v008-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v008)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+![Python ≥ 3.11](https://img.shields.io/badge/python-%E2%89%A5%203.11-brightgreen?style=flat-square)
+![Blender 5.2 LTS](https://img.shields.io/badge/Blender-5.2%20LTS-E87D0D?style=flat-square&logo=blender&logoColor=white)
+![Agent apps](https://img.shields.io/badge/works%20with-Codex%20%7C%20OpenCode%20%7C%20Claude%20Code%20%7C%20Grok%20Bot-111827?style=flat-square)
+[![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
+
+**An AI crew for making videos in Blender. You direct.**
+
+Blender Agent checks the assets, sets the stage, moves the characters, records the voices, builds the sound and puts the film together, showing you a few seconds at a time. It works with Codex, OpenCode, Claude Code or Grok Bot, connected to Blender through the Blender Lab MCP server.
+
+**[Read the illustrated playbook](playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
+
+Open `playbook/Studio.html` in a browser. All the pictures and guides are inside it, so that one file works offline. On GitHub, download it or open the repository copy from your computer.
+
+## What's inside
+
+- **Agent instructions** in [AGENTS.md](AGENTS.md), plus the agent's [workspace](workspace/SOUL.md): who it is, how it talks, its job and its limits.
+- **Nine skills**, from setting the stage to the final mix.
+- **The playbook**, an illustrated guide to the ten parts of a production.
+- **A project starter** in [templates/project](templates/project/PROJECT.md), so every film gets its own brief, preferences and learning record.
+- **A package checker**, `tools/agent.py`, which confirms the release is complete and unchanged.
+
+| Skill | Job |
+|---|---|
+| [`stage-setup`](skills/stage-setup/SKILL.md) | Assemble and reset the stage |
+| [`facial-rigging-and-expressions`](skills/facial-rigging-and-expressions/SKILL.md) | Faces and expressions |
+| [`character-articulation`](skills/character-articulation/SKILL.md) | Bodies, hands, feet and props |
+| [`editable-motion-paths`](skills/editable-motion-paths/SKILL.md) | Adjust existing motion on a copy |
+| [`animation-quality-control`](skills/animation-quality-control/SKILL.md) | Measure grips, sliding and contact |
+| [`clip-production`](skills/clip-production/SKILL.md) | Draft, join, lock and check clips |
+| [`voice-production`](skills/voice-production/SKILL.md) | Cast and record voices |
+| [`sound-design`](skills/sound-design/SKILL.md) | Design sound effects timed to picture |
+| [`mix-and-master`](skills/mix-and-master/SKILL.md) | Mix, music and master |
+
+## What you need
+
+You supply Blender, the connection to it and one agent app. Voices, effects and mixing need their own separate apps. The [technology stack](docs/TOOL_STACK.md) lists versions.
+
+- Python 3.11 or newer
+- Blender 5.2.5 LTS (tested version)
+- Blender Lab MCP 1.0.3
+- Codex, OpenCode, Claude Code or Grok Bot
+- FFmpeg with ffprobe, for clips and sound
+
+## Quick start
+
+Download the release ZIP, or clone the repository:
+
+```sh
+git clone https://github.com/dansasser/blender-agent.git
+cd blender-agent
+```
+
+Check the package, then start a new film project beside it:
+
+```sh
+python -B tools/agent.py
+python -B tools/agent.py --init ../MyProject
+```
+
+Expect **Verified package v008** and the nine packaged skills. Then follow [Install and connect](playbook/SETUP.md) to add the skills to your project and connect Blender, and use the [readiness checks](playbook/READINESS.md) before asking the agent to edit anything.
+
+Keep this folder together and unchanged. Your films live in their own folders.
+
+## Where to go
+
+| Where you are | Go to |
+|---|---|
+| New computer or new to Blender | [Install and connect](playbook/SETUP.md) |
+| Everything is installed | [Check readiness](playbook/READINESS.md) |
+| Ready to start a film | [Check your assets](playbook/STUDIO.md#2-asset-library) |
+| Looking at a movement | [How to review it](playbook/ARTICULATION_REVIEW.md) |
+| Something is broken | [Field guide](playbook/FIELD_GUIDE.md) |
+
+## Repository layout
+
+```text
+AGENTS.md          instructions the agent reads first
+workspace/         the agent's tools, persona, role, user and security rules
+skills/            the nine skills, with references and helper scripts
+playbook/          illustrated playbook (Studio.html), setup, readiness and field guide
+templates/project/ starter files for a new film project
+tools/agent.py     package checker and project starter
+docs/              technology stack
+manifest.json      SHA-256 of every packaged file, used by the checker
+LICENSE            MIT License
+```
+
+## Credits and attribution
+
+The motion measurements include code from another project, with its [license](skills/animation-quality-control/scripts/upstream/LICENSE) and [notice](skills/animation-quality-control/scripts/upstream/NOTICE.md). [Editable Motion Paths](https://github.com/J4m1ns/Editable-Motion-Paths) is an optional extension by its own author and is not included.
+
+## About the author
+
+Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser) for [Gorombo](https://gorombo.com/). [Gorombo](https://gorombo.com/) is a local Oklahoma company that develops AI software and provides AI consulting and phone answering services for local businesses.
+
+- [Dan on GitHub](https://github.com/dansasser)
+- [Gorombo](https://gorombo.com/)
+- [Gorombo Connect](https://connect.gorombo.com)
+- [Issues](https://github.com/dansasser/blender-agent/issues)
+
+## License
+
+Blender Agent is released under the MIT License. See [LICENSE](LICENSE).

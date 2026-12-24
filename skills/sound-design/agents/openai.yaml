@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sound Design"
+  short_description: "Build film sound effects timed to exact frames"
+  default_prompt: "Use $sound-design to plan the ring, footsteps and ratchet clicks for this cut."

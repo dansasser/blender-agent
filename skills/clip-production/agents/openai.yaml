@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clip Production"
+  short_description: "Draft, join, check and lock short Blender clips"
+  default_prompt: "Use $clip-production to render this ten-second draft, join it and check the export."

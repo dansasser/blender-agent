@@ -1,0 +1,4 @@
+interface:
+  display_name: "Stage Setup"
+  short_description: "Prepare and verify a reusable Blender stage at frame zero"
+  default_prompt: "Use $stage-setup to assemble and verify the production set at frame zero from the existing assets and story."

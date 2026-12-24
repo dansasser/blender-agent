@@ -1,0 +1,4 @@
+interface:
+  display_name: "Editable Motion Paths"
+  short_description: "Edit and retime Blender motion on a verified copy"
+  default_prompt: "Use $editable-motion-paths to retime this wrist path and verify the held pose."

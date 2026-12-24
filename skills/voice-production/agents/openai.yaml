@@ -1,0 +1,4 @@
+interface:
+  display_name: "Voice Production"
+  short_description: "Cast, record and check dry character voice takes"
+  default_prompt: "Use $voice-production to audition two takes of this line and check they fit the picture."

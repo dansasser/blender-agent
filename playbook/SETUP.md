@@ -1,0 +1,167 @@
+# Install and connect
+
+[Playbook](STUDIO.md) / Setup / [Readiness](READINESS.md)
+
+**How the parts fit together**
+
+`You → agent app and its skills → Blender Lab MCP server → Blender add-on → open scene`
+
+The **agent app** is where you talk to the agent. Use Codex, OpenCode or Claude Code. You only need one. A **skill** teaches the agent a procedure. **MCP** means Model Context Protocol. It lets the agent use tools. The server can also launch Blender in the background to inspect a saved file while the window stays as it is.
+
+| Part | When you need it | Where it belongs |
+|---|---|---|
+| [Blender](https://www.blender.org/download/) | Scene work. Our tested version is 5.2.5 LTS | Your computer |
+| [Python](https://www.python.org/downloads/) 3.11 or newer | Package checker, project starter and the server setup below | Your terminal |
+| One agent app: [Codex](https://developers.openai.com/codex/cli/), [OpenCode](https://opencode.ai/docs/) or [Claude Code](https://code.claude.com/docs/en/setup) | Talking to the agent | Your computer |
+| [Blender Lab MCP](https://projects.blender.org/lab/blender_mcp/releases) 1.0.3 | Tools for the open scene and saved files | Add-on in Blender, matching server on the agent side |
+| Skills from this release | Install the ones you intend to use | Your project’s skills folder |
+| [FFmpeg](https://ffmpeg.org/download.html) | Making and checking video and sound files | Your computer |
+| [Editable Motion Paths](https://github.com/J4m1ns/Editable-Motion-Paths/releases/tag/v2.0.8) 2.0.8 | Only for edits using the motion path skill | Blender extension |
+
+Animation Quality Control includes its measurements. It requires no second MCP server. Rigger is experimental and excluded from this release.
+
+## 1 · Open a terminal and check the package
+
+Extract the entire agent ZIP. Open the folder containing README.md and tools. On Windows, right-click empty space in that folder and choose **Open in Terminal**. On macOS or Linux, open Terminal, type `cd ` followed by the dragged folder, and press Return. Run one line at a time.
+
+```sh
+python --version
+python -B tools/agent.py
+```
+
+If a command is missing, use the matching download link above and reopen the terminal. If your Python command is `py -3` on Windows or `python3` elsewhere, use that spelling wherever a line starts with `python`. Check that it reports at least 3.11. Start your agent app once and sign in if needed: `codex`, `opencode` or `claude`.
+
+Expect **Verified package** and nine packaged skills. An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
+
+## 2 · Connect your project
+
+For an existing production, keep its layout and give the agent its root and brief. For a new project using the template, run these commands from the extracted folder. Replace MyProject with your chosen folder name. The two dots mean “one folder up.”
+
+```sh
+python -B tools/agent.py --init ../MyProject
+python -B tools/agent.py --project ../MyProject
+```
+
+Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in PROJECT.md and USER.md. LEARNING.md is for lessons along the way. AGENTS.md tells your agent app where this package is, so it reads the crew’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
+
+## 3 · Give the agent its skills
+
+Each app looks for skills in a particular folder inside your project. Create that folder, then copy in the skills you need from this package’s `skills` folder. Copy **whole folders** and leave the package as it is.
+
+| Agent app | Folder in your project | How to see what it found |
+|---|---|---|
+| [Codex](https://developers.openai.com/codex/skills/) | `.agents/skills` | Type `/skills` |
+| [OpenCode](https://opencode.ai/docs/skills/) | `.agents/skills` | Ask it to list its skills |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills` | Type `/` and look for the skill names |
+
+```text
+MyProject/
+  AGENTS.md
+  PROJECT.md
+  USER.md
+  LEARNING.md
+  .agents/
+    skills/
+      stage-setup/
+        SKILL.md
+        agents/
+        references/
+        scripts/
+      character-articulation/
+      clip-production/
+      ...
+```
+
+A folder name that starts with a dot may be hidden. Turn on hidden files in your file browser. Each skill folder must have SKILL.md directly inside it.
+
+Start the app from your project folder and check the names. If the same skill is also installed for your whole computer, decide which one to keep before using it. Never overwrite someone else’s copy.
+
+## 4 · Start the Blender side
+
+Use the official [Blender Lab releases](https://projects.blender.org/lab/blender_mcp/releases). Find **v1.0.3**. You need the MCP add-on ZIP for Blender and the source ZIP for the server instructions below. Keep their roles separate. The add-on requires Blender 5.1 or newer.
+
+1. Start Blender with a new **General** file. Save any existing work first. Use **Blender logo (upper left) → About Blender** to check the version.
+2. Open **Edit → Preferences → Get Extensions**. In the upper-right menu choose **Install from Disk**. Select the Blender Lab MCP add-on ZIP, still zipped. Confirm the publisher and version. See [Blender extension management](https://docs.blender.org/manual/en/latest/editors/preferences/extensions.html).
+3. Open **Preferences → Add-ons** and search for **MCP**. Enable the Blender Lab entry and expand its settings. This version requires **Preferences → System → Allow Online Access** to start. If that permission is unavailable, leave the bridge stopped and resolve it with the computer owner.
+4. Keep the default local-only Host and Port. Click **Start MCP Bridge Server** if stopped. Look for **Server is running**. Auto Start is optional. Keep only the intended Blender session running the bridge.
+
+The bridge can execute Python in Blender. Connect only a trusted host, keep the listener local and stop it with **Stop MCP Server** when finished. Review requests before granting access to working files.
+
+## 5 · Connect the agent side
+
+If your app already lists a working Blender Lab server, go to [readiness](READINESS.md). For a new local setup, the instructions below use the [versioned Blender Lab source](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3) and the standard MCP setup for [Codex](https://developers.openai.com/codex/mcp/), [OpenCode](https://opencode.ai/docs/mcp-servers/) and [Claude Code](https://code.claude.com/docs/en/mcp). Your app starts the server for you.
+
+**Prepare the server.** Extract the official v1.0.3 source ZIP into its own local folder outside your project and the release. Open a terminal at the source folder where you see `mcp`. Check that `mcp/pyproject.toml` identifies Blender MCP 1.0.3. The next commands create a private Python environment named `bridge-env` and install the server in it. They require access to Python package downloads. Choose a fresh directory if that name already exists.
+
+**Windows PowerShell**
+
+```powershell
+python -m venv bridge-env
+$bridge = (Resolve-Path ./bridge-env/Scripts/python.exe).Path
+& $bridge -m pip install ./mcp
+& $bridge -m pip check
+& $bridge -I -m blmcp --help
+```
+
+**macOS or Linux**
+
+```sh
+python3 -m venv bridge-env
+bridge="$PWD/bridge-env/bin/python"
+"$bridge" -m pip install ./mcp
+"$bridge" -m pip check
+"$bridge" -I -m blmcp --help
+```
+
+Expect no broken dependencies and help listing `stdio`. Stop if installation failed. Keep this environment in place after registration. If you close this terminal before registering the server, reopen it in the same source folder and repeat just the line that sets the bridge variable.
+
+**Register the connection.** Stay in the terminal where you created bridge-env. List what your app already has with `codex mcp list`, `opencode mcp list` or `claude mcp list`. If there is already an entry called `blender`, test that one first. Other projects may be using it.
+
+Find the actual Blender executable. On Windows, right-click a running Blender entry in Task Manager and choose **Open file location**. On macOS use **Show Package Contents** to find the executable inside the app. On Linux, use `command -v blender` if available. Paste the full executable location without surrounding quotes at the prompt. Keep it local.
+
+**Windows PowerShell**
+
+```powershell
+$exe = Read-Host "Location of the Blender executable"
+$exe = (Resolve-Path -LiteralPath $exe).Path
+```
+
+**macOS or Linux**
+
+```sh
+printf 'Location of the Blender executable: '
+read -r exe
+test -x "$exe" && echo Found
+```
+
+Now run **one** of these in the same terminal. They are the same on Windows, macOS and Linux.
+
+**Codex**
+
+```sh
+codex mcp add blender --env "BLENDER_PATH=$exe" -- "$bridge" -I -m blmcp --transport stdio
+```
+
+**OpenCode**
+
+```sh
+opencode mcp add blender --env "BLENDER_PATH=$exe" -- "$bridge" -I -m blmcp --transport stdio
+```
+
+**Claude Code** · In the same terminal, `cd` to your project folder first. This adds the connection for that project only.
+
+```sh
+claude mcp add blender --env "BLENDER_PATH=$exe" -- "$bridge" -I -m blmcp --transport stdio
+```
+
+List the connections again and check that `blender` is there. Keep the add-on and server on matching default connection settings. **BLENDER_PATH** tells the server how to start background Blender. **BLENDER_BIN** belongs to the package checker. One setting does not configure the other.
+
+## 6 · Optional motion editing
+
+When you need the path editor, download `editable_motion_paths-2.0.8.zip` from the [author’s release](https://github.com/J4m1ns/Editable-Motion-Paths/releases/tag/v2.0.8). Use **Get Extensions → Install from Disk** as above. Confirm the installed extension name and version in Blender. Keep one matching copy in the repositories Blender can see. The editing skill can activate it for the isolated background trial. Avoid changing global preferences during a rehearsal.
+
+## 7 · Sound apps, when you get there
+
+You can do everything up to the voices without these. Voices and music beds come from Gorombo Connect. LoopCraft designs effects and SoundCraft mixes. Each has its own install and sign-in. Connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other apps, name them in PROJECT.md.
+
+**Next** · [Check readiness](READINESS.md) before asking the agent to edit anything.
