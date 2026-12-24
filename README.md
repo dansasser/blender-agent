@@ -6,7 +6,7 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-brightgreen?style=flat-square)
 ![Works with](https://img.shields.io/badge/works%20with-Grok%20Bot%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude%20Code-111827?style=flat-square)
 [![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
-[![BlenderBot on Grok Bot](https://img.shields.io/badge/Grok%20Bot-BlenderBot%20template-111827?style=flat-square)](https://x.ai/bot/DlalU6n6kozj38wz-SaeL)
+[![BlenderBot on Grok Bot](https://img.shields.io/badge/Grok%20Bot-BlenderBot-111827?style=flat-square)](https://x.ai/bot/DlalU6n6kozj38wz-SaeL)
 
 **A portable AI agent for Blender video production. You direct.**
 
@@ -16,11 +16,11 @@ Blender Agent gives an AI agent everything it needs to make videos in Blender un
 
 Open `playbook/Studio.html` in a browser. All the pictures and guides are inside it, so that one file works offline. On GitHub, download it or open the repository copy from your computer.
 
-## BlenderBot Grok Bot Template
+## BlenderBot on Grok Bot
 
-The fastest way to start in Grok Bot is the ready-to-use **BlenderBot** template: [BlenderBot on Grok Bot](https://x.ai/bot/DlalU6n6kozj38wz-SaeL).
+The fastest way to start in Grok Bot is to install **BlenderBot**: [BlenderBot on Grok Bot](https://x.ai/bot/DlalU6n6kozj38wz-SaeL).
 
-Import it and, on first open, its built-in `getting-started` onboarding takes over. It checks your Blender installation, guides you through installing and connecting the public Blender Lab MCP server, pulls this `dansasser/blender-agent` toolkit intact onto your computer, and asks once whether you want the optional ArtCraft companion apps. From there, you direct and BlenderBot produces.
+Install it and, on first open, its built-in `getting-started` onboarding takes over. It checks your Blender installation, guides you through installing and connecting the public Blender Lab MCP server, pulls this `dansasser/blender-agent` toolkit intact onto your computer, and asks once whether you want the optional ArtCraft companion apps. From there, you direct and BlenderBot produces.
 
 ## What's inside
 
