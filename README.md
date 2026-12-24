@@ -1,6 +1,6 @@
 # Blender Agent
 
-[![Release](https://img.shields.io/badge/release-v008-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v008)
+[![Release](https://img.shields.io/badge/release-v009-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v009)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 ![Blender 5.2 LTS](https://img.shields.io/badge/Blender-5.2%20LTS-E87D0D?style=flat-square&logo=blender&logoColor=white)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-brightgreen?style=flat-square)
@@ -61,7 +61,7 @@ python -B tools/agent.py
 python -B tools/agent.py --init ../MyProject
 ```
 
-Expect **Verified package v008** and the nine packaged skills. Then follow [Install and connect](playbook/SETUP.md) to add the skills to your project and connect Blender, and use the [readiness checks](playbook/READINESS.md) before asking the agent to edit anything.
+Expect **Verified package v009** and the nine packaged skills. Then follow [Install and connect](playbook/SETUP.md) to add the skills to your project and connect Blender, and use the [readiness checks](playbook/READINESS.md) before asking the agent to edit anything.
 
 Keep this folder together and unchanged. Your films live in their own folders.
 
@@ -99,7 +99,6 @@ Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser)
 
 - [Dan on GitHub](https://github.com/dansasser)
 - [Gorombo](https://gorombo.com/)
-- [Gorombo Connect](https://connect.gorombo.com)
 - [Issues](https://github.com/dansasser/blender-agent/issues)
 
 ## License

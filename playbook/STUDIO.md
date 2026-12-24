@@ -250,7 +250,7 @@ The agent used 19 inspection cameras. Those are for looking around. They aren’
 
 ## 7 Voices
 
-**Demonstrated on the first cut.** Use the `voice-production` skill. The studio makes its voices with Gorombo Connect, a separate service. Check that your project has access and has approved it.
+**Demonstrated on the first cut.** Use the `voice-production` skill. The studio makes its voices with a separate voice service. Check that your project has access and has approved it.
 
 > **Ask the agent** · From the approved script, group the exact lines by character. Give me clean voice auditions with no music or effects. Let me choose before recording the rest.
 
@@ -310,7 +310,7 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 | Pass | Agent work | Director listens for |
 |---|---|---|
 | Effects | Design effects in LoopCraft on exact frames, then place them against picture in SoundCraft. Record the source and license of any outside sample | Do the steps sound like steps? Does the ring stop when the receiver reaches his ear? |
-| Music | Generate an instrumental backing track in Gorombo Connect and fit it to the picture. After approval, compose over it in LoopCraft | Does the music support the change in mood while leaving words and key sounds audible? |
+| Music | Generate an instrumental backing track with the project's music service and fit it to the picture. After approval, compose over it in LoopCraft | Does the music support the change in mood while leaving words and key sounds audible? |
 | Mix and master | Balance voices, then effects, then music in SoundCraft. Check the agreed delivery levels | Can you understand every line on headphones and a phone speaker? |
 
 **Three notes that changed the sound.**

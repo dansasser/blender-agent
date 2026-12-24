@@ -32,6 +32,9 @@ def verify(root=ROOT):
     listed = meta["files"]
     found = set()
     for path in root.rglob("*"):
+        # A git clone keeps its repository data in a top-level .git folder. It is not part of the package.
+        if path.relative_to(root).parts[0] == ".git":
+            continue
         if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
             raise ValueError(f"Linked resource: {path.name}")
         if path.is_file() and path != root / "manifest.json":

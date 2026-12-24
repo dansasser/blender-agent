@@ -28,7 +28,7 @@ Starting levels from the first film, measured against the voices. The director's
 | Music | About 15 dB |
 
 - Send only the voice coming **out of** a phone through the telephone filter.
-- The studio gets its music bed from Gorombo Connect. Make at least two, instrumental, and let the director hear each under the film.
+- The studio gets its music bed from the project's music service. Make at least two, instrumental, and let the director hear each under the film.
 - A generated bed can stop before the film does. Check its length. After the director picks one, compose over it in LoopCraft to finish the ending.
 - Room noise stays out. The director called it static.
 

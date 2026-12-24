@@ -6,14 +6,14 @@
 
 `You → agent app and its skills → Blender Lab MCP server → Blender add-on → open scene`
 
-The **agent app** is where you talk to the agent. Use Codex, OpenCode or Claude Code. You only need one. A **skill** teaches the agent a procedure. **MCP** means Model Context Protocol. It lets the agent use tools. The server can also launch Blender in the background to inspect a saved file while the window stays as it is.
+The **agent app** is where you talk to the agent. Use Grok Bot, Codex, OpenCode or Claude Code. You only need one. A **skill** teaches the agent a procedure. **MCP** means Model Context Protocol. It lets the agent use tools. The server can also launch Blender in the background to inspect a saved file while the window stays as it is.
 
 | Part | When you need it | Where it belongs |
 |---|---|---|
 | [Blender](https://www.blender.org/download/) | Scene work. Our tested version is 5.2.5 LTS | Your computer |
 | [Python](https://www.python.org/downloads/) 3.11 or newer | Package checker, project starter and the server setup below | Your terminal |
-| One agent app: [Codex](https://developers.openai.com/codex/cli/), [OpenCode](https://opencode.ai/docs/) or [Claude Code](https://code.claude.com/docs/en/setup) | Talking to the agent | Your computer |
-| [Blender Lab MCP](https://projects.blender.org/lab/blender_mcp/releases) 1.0.3 | Tools for the open scene and saved files | Add-on in Blender, matching server on the agent side |
+| One agent app: Grok Bot, [Codex](https://developers.openai.com/codex/cli/), [OpenCode](https://opencode.ai/docs/) or [Claude Code](https://code.claude.com/docs/en/setup) | Talking to the agent | Your computer |
+| [Blender Lab MCP](https://www.blender.org/lab/mcp-server/) 1.0.3 ([releases](https://projects.blender.org/lab/blender_mcp/releases)) | Tools for the open scene and saved files | Add-on in Blender, matching server on the agent side |
 | Skills from this release | Install the ones you intend to use | Your project’s skills folder |
 | [FFmpeg](https://ffmpeg.org/download.html) | Making and checking video and sound files | Your computer |
 | [Editable Motion Paths](https://github.com/J4m1ns/Editable-Motion-Paths/releases/tag/v2.0.8) 2.0.8 | Only for edits using the motion path skill | Blender extension |
@@ -29,7 +29,7 @@ python --version
 python -B tools/agent.py
 ```
 
-If a command is missing, use the matching download link above and reopen the terminal. If your Python command is `py -3` on Windows or `python3` elsewhere, use that spelling wherever a line starts with `python`. Check that it reports at least 3.11. Start your agent app once and sign in if needed: `codex`, `opencode` or `claude`.
+If a command is missing, use the matching download link above and reopen the terminal. If your Python command is `py -3` on Windows or `python3` elsewhere, use that spelling wherever a line starts with `python`. Check that it reports at least 3.11. Start your agent app once and sign in if needed: Grok Bot, or `codex`, `opencode` or `claude` in a terminal.
 
 Expect **Verified package** and nine packaged skills. An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
 
@@ -53,6 +53,7 @@ Each app looks for skills in a particular folder inside your project. Create tha
 | [Codex](https://developers.openai.com/codex/skills/) | `.agents/skills` | Type `/skills` |
 | [OpenCode](https://opencode.ai/docs/skills/) | `.agents/skills` | Ask it to list its skills |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills` | Type `/` and look for the skill names |
+| Grok Bot | See **Grok Bot** below | Ask it to list the Blender Agent skills it can use |
 
 ```text
 MyProject/
@@ -76,6 +77,14 @@ A folder name that starts with a dot may be hidden. Turn on hidden files in your
 
 Start the app from your project folder and check the names. If the same skill is also installed for your whole computer, decide which one to keep before using it. Never overwrite someone else’s copy.
 
+**Grok Bot.** Grok Bot works on your computer through its desktop app. Start from the Blender Grok Bot template if you have it; its setup installs this package and the Blender connection for you. Otherwise clone or download this repository:
+
+```sh
+git clone https://github.com/dansasser/blender-agent.git
+```
+
+Then ask Grok Bot to read the package’s `AGENTS.md` and load the skills from its `skills` folder. Keep the package folder together and unchanged, and keep each film in its own project folder beside it.
+
 ## 4 · Start the Blender side
 
 Use the official [Blender Lab releases](https://projects.blender.org/lab/blender_mcp/releases). Find **v1.0.3**. You need the MCP add-on ZIP for Blender and the source ZIP for the server instructions below. Keep their roles separate. The add-on requires Blender 5.1 or newer.
@@ -89,7 +98,7 @@ The bridge can execute Python in Blender. Connect only a trusted host, keep the 
 
 ## 5 · Connect the agent side
 
-If your app already lists a working Blender Lab server, go to [readiness](READINESS.md). For a new local setup, the instructions below use the [versioned Blender Lab source](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3) and the standard MCP setup for [Codex](https://developers.openai.com/codex/mcp/), [OpenCode](https://opencode.ai/docs/mcp-servers/) and [Claude Code](https://code.claude.com/docs/en/mcp). Your app starts the server for you.
+If your app already lists a working Blender Lab server, go to [readiness](READINESS.md). For a new local setup, the instructions below use the [versioned Blender Lab source](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3) and the standard MCP setup for [Codex](https://developers.openai.com/codex/mcp/), [OpenCode](https://opencode.ai/docs/mcp-servers/) and [Claude Code](https://code.claude.com/docs/en/mcp). For Grok Bot, see **Grok Bot** at the end of this section. Your app starts the server for you.
 
 **Prepare the server.** Extract the official v1.0.3 source ZIP into its own local folder outside your project and the release. Open a terminal at the source folder where you see `mcp`. Check that `mcp/pyproject.toml` identifies Blender MCP 1.0.3. The next commands create a private Python environment named `bridge-env` and install the server in it. They require access to Python package downloads. Choose a fresh directory if that name already exists.
 
@@ -156,12 +165,26 @@ claude mcp add blender --env "BLENDER_PATH=$exe" -- "$bridge" -I -m blmcp --tran
 
 List the connections again and check that `blender` is there. Keep the add-on and server on matching default connection settings. **BLENDER_PATH** tells the server how to start background Blender. **BLENDER_BIN** belongs to the package checker. One setting does not configure the other.
 
+**Grok Bot.** Grok Bot reaches programs on your computer through desktop MCP connectors. The Blender Lab MCP server runs as one of those connectors on the computer where Blender is installed. It is started the same way as above, with `-I -m blmcp --transport stdio`, and talks to your local Blender over the add-on's default local address, `127.0.0.1:9876`.
+
+1. Install the Blender Lab MCP add-on in Blender and start its bridge, as in step 4.
+2. Prepare the server in `bridge-env` as above, or install it from the official repository:
+
+```sh
+pip install git+https://projects.blender.org/lab/blender_mcp.git#subdirectory=mcp
+```
+
+3. Ask Grok Bot to add the Blender connector. Give it the full path of the server's Python (`bridge-env`, or the environment where you ran the `pip install` above), the arguments `-I -m blmcp --transport stdio`, and `BLENDER_PATH` set to your Blender executable.
+4. Ask Grok Bot to list the Blender tools it can see, then continue with [readiness](READINESS.md).
+
+Official sources: the [Blender Lab MCP server page](https://www.blender.org/lab/mcp-server/), the [Blender Lab extensions repository](https://lab.blender.org/) for the add-on, and the [Blender Lab MCP source](https://projects.blender.org/lab/blender_mcp).
+
 ## 6 · Optional motion editing
 
 When you need the path editor, download `editable_motion_paths-2.0.8.zip` from the [author’s release](https://github.com/J4m1ns/Editable-Motion-Paths/releases/tag/v2.0.8). Use **Get Extensions → Install from Disk** as above. Confirm the installed extension name and version in Blender. Keep one matching copy in the repositories Blender can see. The editing skill can activate it for the isolated background trial. Avoid changing global preferences during a rehearsal.
 
 ## 7 · Sound apps, when you get there
 
-You can do everything up to the voices without these. Voices and music beds come from Gorombo Connect. LoopCraft designs effects and SoundCraft mixes. Each has its own install and sign-in. Connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other apps, name them in PROJECT.md.
+You can do everything up to the voices without these. Voices and music beds come from the voice service named in the project brief. LoopCraft designs effects and SoundCraft mixes. Each has its own install and sign-in. Connect them to your agent app by following their own instructions, then ask the agent to list the tools it can see. If your project uses other apps, name them in PROJECT.md.
 
 **Next** · [Check readiness](READINESS.md) before asking the agent to edit anything.
