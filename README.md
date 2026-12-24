@@ -1,7 +1,8 @@
-![AI + Blender — Create, Experiment, Share](docs/assets/ai-plus-blender-banner.jpg)
+[![AI + Blender — Create, Experiment, Share](docs/assets/ai-plus-blender-banner.jpg)](https://www.facebook.com/groups/2224988858094675)
 
 # Blender Agent
 
+[![AI + Blender Facebook Group](https://img.shields.io/badge/Facebook%20Group-AI%20%2B%20Blender-1877F2?style=flat-square&logo=facebook&logoColor=white)](https://www.facebook.com/groups/2224988858094675)
 [![Release](https://img.shields.io/badge/release-v009-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v009)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 ![Blender 5.2 LTS](https://img.shields.io/badge/Blender-5.2%20LTS-E87D0D?style=flat-square&logo=blender&logoColor=white)
@@ -9,7 +10,6 @@
 ![Works with](https://img.shields.io/badge/works%20with-Grok%20Bot%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude%20Code-111827?style=flat-square)
 [![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
 [![BlenderBot on Grok Bot](https://img.shields.io/badge/Grok%20Bot-BlenderBot-111827?style=flat-square)](https://x.ai/bot/DlalU6n6kozj38wz-SaeL)
-[![AI + Blender Facebook Group](https://img.shields.io/badge/Facebook%20Group-AI%20%2B%20Blender-1877F2?style=flat-square&logo=facebook&logoColor=white)](https://www.facebook.com/groups/2224988858094675)
 
 **A portable AI agent for Blender video production. You direct.**
 
@@ -18,6 +18,8 @@ Blender Agent gives an AI agent everything it needs to make videos in Blender un
 **[Read the illustrated playbook](https://dansasser.github.io/blender-agent/playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
 
 The illustrated playbook opens live at [dansasser.github.io/blender-agent/playbook/Studio.html](https://dansasser.github.io/blender-agent/playbook/Studio.html). The offline single-file copy is also in the repo at [playbook/Studio.html](playbook/Studio.html). All the pictures and guides are inside it, so that one file works offline. On GitHub, download it or open the repository copy from your computer.
+
+> **[Join the AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675)** — Need setup help, answers, or guidance on your Blender + AI workflow? Join the community to ask questions, get feedback, and share what you're creating.
 
 ## BlenderBot on Grok Bot
 
@@ -119,6 +121,7 @@ Keep this folder together and unchanged. Your films live in their own folders.
 | Ready to start a film | [Check your assets](playbook/STUDIO.md#2-asset-library) |
 | Looking at a movement | [How to review it](playbook/ARTICULATION_REVIEW.md) |
 | Something is broken | [Field guide](playbook/FIELD_GUIDE.md) |
+| Want answers, guidance, or to share your work | [Join the AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675) |
 
 ## Repository layout
 
@@ -147,10 +150,7 @@ Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser)
 - [Dan on GitHub](https://github.com/dansasser)
 - [Gorombo](https://gorombo.com/)
 - [Issues](https://github.com/dansasser/blender-agent/issues)
-
-## Community
-
-Share your renders, experiments and questions in the [AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675). It is a friendly place to show what you made, see what others are trying, and get help with setup.
+- [AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675)
 
 ## License
 
