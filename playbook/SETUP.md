@@ -216,6 +216,17 @@ cargo build --release -p loopcraft-cli
 
 The program is `target/release/loopcraft-cli` (`target\release\loopcraft-cli.exe` on Windows).
 
+**Pre-flight: check the installed CLI first.** Before registering either server, run each installed program's help to see which flags that binary actually supports:
+
+```sh
+loopcraft-cli mcp --help
+soundcraft-cli mcp --help
+```
+
+The current upstream `loopcraft-cli` requires `--automation-read-root` and `--automation-write-root`. Older `loopcraft-cli` builds accept plain `loopcraft-cli mcp` without those flags, and passing the folder flags to an older build makes it treat the folder path as a project file and fail at startup with a `not a file` error. Check SoundCraft the same way.
+
+If `mcp --help` shows that the installed binary is behind, ask the user whether to update or rebuild it from the latest [LoopCraft](https://github.com/storytold/loopcraft) (or [SoundCraft](https://github.com/storytold/soundcraft)) source. If they prefer to keep the current binary, register it with only the flags that `<cli> mcp --help` actually lists.
+
 **3. Register the MCP servers.** Use full paths for the programs and folders. `<read-folder>` and `<write-folder>` are the project folders the agent may read from and write to.
 
 LoopCraft requires both folder options. The server command is:
