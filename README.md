@@ -1,3 +1,5 @@
+![AI + Blender — Create, Experiment, Share](docs/assets/ai-plus-blender-banner.jpg)
+
 # Blender Agent
 
 [![Release](https://img.shields.io/badge/release-v009-0969da?style=flat-square)](https://github.com/dansasser/blender-agent/releases/tag/v009)
@@ -7,6 +9,7 @@
 ![Works with](https://img.shields.io/badge/works%20with-Grok%20Bot%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude%20Code-111827?style=flat-square)
 [![Gorombo](https://img.shields.io/badge/by-Gorombo-4338ca?style=flat-square)](https://gorombo.com/)
 [![BlenderBot on Grok Bot](https://img.shields.io/badge/Grok%20Bot-BlenderBot-111827?style=flat-square)](https://x.ai/bot/DlalU6n6kozj38wz-SaeL)
+[![AI + Blender Facebook Group](https://img.shields.io/badge/Facebook%20Group-AI%20%2B%20Blender-1877F2?style=flat-square&logo=facebook&logoColor=white)](https://www.facebook.com/groups/2224988858094675)
 
 **A portable AI agent for Blender video production. You direct.**
 
@@ -126,7 +129,7 @@ skills/            the nine skills, with references and helper scripts
 playbook/          illustrated playbook (Studio.html), setup, readiness and field guide
 templates/project/ starter files for a new film project
 tools/agent.py     package checker and project starter
-docs/              technology stack
+docs/              technology stack and images
 manifest.json      SHA-256 of every packaged file, used by the checker
 .claude-plugin/    Claude Code plugin and marketplace manifests
 .codex-plugin/     Codex plugin manifest
@@ -144,6 +147,10 @@ Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser)
 - [Dan on GitHub](https://github.com/dansasser)
 - [Gorombo](https://gorombo.com/)
 - [Issues](https://github.com/dansasser/blender-agent/issues)
+
+## Community
+
+Share your renders, experiments and questions in the [AI + Blender Facebook Group](https://www.facebook.com/groups/2224988858094675). It is a friendly place to show what you made, see what others are trying, and get help with setup.
 
 ## License
 
