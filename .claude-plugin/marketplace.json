@@ -1,0 +1,15 @@
+{
+  "name": "dansasser-blender-agent",
+  "owner": {
+    "name": "Daniel T. Sasser II",
+    "url": "https://gorombo.com/"
+  },
+  "description": "Blender Agent: nine Blender video production skills for Claude Code.",
+  "plugins": [
+    {
+      "name": "blender-agent",
+      "source": "./",
+      "description": "A portable AI agent for Blender video production: staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction."
+    }
+  ]
+}
