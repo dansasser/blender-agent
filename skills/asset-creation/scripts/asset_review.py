@@ -11,6 +11,7 @@ from pathlib import Path
 import argparse
 import json
 import math
+import os
 import sys
 
 import bpy
@@ -18,6 +19,7 @@ from mathutils import Vector
 
 SCALE_TOL = 1e-4
 ORIGIN_Z_TOL = 0.01
+RENDERABLE_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "CURVES"}
 RENDER_VIEWS = (
     ("front", 0.0, 6.0),
     ("side", 90.0, 6.0),
@@ -51,22 +53,58 @@ def iter_collection_objects(collection):
         stack.extend(col.children)
 
 
+def _original(obj):
+    return getattr(obj, "original", obj)
+
+
+def _in_allowed(obj, allowed):
+    if obj is None:
+        return False
+    return obj in allowed or _original(obj) in allowed
+
+
+def _expand_bounds(eval_obj, matrix, mins, maxs):
+    corners = getattr(eval_obj, "bound_box", None)
+    if not corners:
+        return False
+    found = False
+    for corner in corners:
+        world_pt = matrix @ Vector(corner)
+        found = True
+        for axis in range(3):
+            mins[axis] = min(mins[axis], world_pt[axis])
+            maxs[axis] = max(maxs[axis], world_pt[axis])
+    return found
+
+
 def world_bounds(objects, depsgraph):
+    """World bounds of collection geometry, including collection-instance contents."""
+    allowed = set()
+    for obj in objects:
+        allowed.add(obj)
+        allowed.add(_original(obj))
+
     mins = [math.inf, math.inf, math.inf]
     maxs = [-math.inf, -math.inf, -math.inf]
     found = False
-    for obj in objects:
-        if obj.type not in {"MESH", "CURVE", "SURFACE", "FONT"}:
+
+    for inst in depsgraph.object_instances:
+        obj = inst.object
+        if obj.type not in RENDERABLE_TYPES:
             continue
         if obj.hide_render:
             continue
-        eval_obj = obj.evaluated_get(depsgraph)
-        for corner in eval_obj.bound_box:
-            world_pt = eval_obj.matrix_world @ Vector(corner)
+        if inst.is_instance:
+            parent = inst.parent
+            if parent is not None and parent.hide_render:
+                continue
+            if not _in_allowed(parent, allowed):
+                continue
+        elif not _in_allowed(obj, allowed):
+            continue
+        if _expand_bounds(obj, inst.matrix_world, mins, maxs):
             found = True
-            for axis in range(3):
-                mins[axis] = min(mins[axis], world_pt[axis])
-                maxs[axis] = max(maxs[axis], world_pt[axis])
+
     if not found:
         return None
     size = [round(maxs[i] - mins[i], 4) for i in range(3)]
@@ -77,6 +115,24 @@ def world_bounds(objects, depsgraph):
         "size_m": size,
         "center": center,
     }
+
+
+def _origin_report(objects):
+    origins = []
+    off_pivot = []
+    for obj in objects:
+        loc = obj.matrix_world.translation
+        world_origin = [round(float(v), 4) for v in loc]
+        near_ground = abs(float(loc.z)) <= ORIGIN_Z_TOL
+        origins.append({
+            "name": obj.name,
+            "type": obj.type,
+            "world_origin": world_origin,
+            "origin_z_near_ground": near_ground,
+        })
+        if not near_ground:
+            off_pivot.append(obj.name)
+    return origins, off_pivot
 
 
 def validate_collection(name):
@@ -107,6 +163,8 @@ def validate_collection(name):
             stray_cameras.append(obj.name)
 
     bounds = world_bounds(objects, depsgraph)
+    origins, off_pivot = _origin_report(objects)
+    grounded = bounds is not None and abs(bounds["min"][2]) <= ORIGIN_Z_TOL
     warnings = []
     if not objects:
         warnings.append("Collection is empty.")
@@ -116,9 +174,15 @@ def validate_collection(name):
         warnings.append(f"{len(stray_lights)} stray light(s) inside asset collection.")
     if stray_cameras:
         warnings.append(f"{len(stray_cameras)} stray camera(s) inside asset collection.")
-    if bounds is not None and abs(bounds["min"][2]) > ORIGIN_Z_TOL:
+    if bounds is not None and not grounded:
         warnings.append(
-            f"Lowest bound Z is {bounds['min'][2]} m (expected near 0.0 m if grounded at origin)."
+            f"Ground contact: lowest bound Z is {bounds['min'][2]} m (expected near 0.0 m if the geometry is grounded)."
+        )
+    if off_pivot:
+        warnings.append(
+            f"Object origin: {len(off_pivot)} origin(s) are not near Z=0.0 m "
+            f"(expected pivot at the ground origin, checked separately from geometry contact): "
+            + ", ".join(off_pivot)
         )
 
     return {
@@ -127,6 +191,18 @@ def validate_collection(name):
         "object_count": len(objects),
         "types": dict(sorted(type_counts.items())),
         "bounds": bounds,
+        "ground_contact": {
+            "lowest_bound_z": None if bounds is None else bounds["min"][2],
+            "grounded": grounded,
+            "tolerance_m": ORIGIN_Z_TOL,
+        },
+        "origins": origins,
+        "origin_check": {
+            "expected_pivot": "world origin at ground level (Z=0)",
+            "tolerance_m": ORIGIN_Z_TOL,
+            "origins_off_expected_pivot": off_pivot,
+            "ok": len(off_pivot) == 0,
+        },
         "unapplied_scale": unapplied_scale,
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
@@ -164,6 +240,15 @@ def _parse_size(spec):
     return w, h
 
 
+def _sample_targets(scene):
+    targets = []
+    if hasattr(scene, "cycles") and hasattr(scene.cycles, "samples"):
+        targets.append((scene.cycles, "samples"))
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+        targets.append((scene.eevee, "taa_render_samples"))
+    return targets
+
+
 def _set_samples(scene, samples):
     engine = scene.render.engine
     if engine == "CYCLES" and hasattr(scene, "cycles"):
@@ -172,45 +257,83 @@ def _set_samples(scene, samples):
         scene.eevee.taa_render_samples = samples
 
 
-def render_turnarounds(report, render_dir, gray_override, size_spec, samples):
+def _guard_report_path(report):
+    if not report or not bpy.data.filepath:
+        return
+    report_path = Path(report).expanduser().resolve()
+    blend_path = Path(bpy.data.filepath).expanduser().resolve()
+    if os.path.normcase(str(report_path)) == os.path.normcase(str(blend_path)):
+        raise ValueError("--report must not target the open .blend file")
+
+
+def _asset_lights(collection):
+    return [obj for obj in iter_collection_objects(collection) if obj.type == "LIGHT"]
+
+
+def render_turnarounds(report, render_dir, gray_override, size_spec, samples, collection_name):
     bounds = report["bounds"]
     if bounds is None:
         raise ValueError("Cannot render turnarounds: no renderable geometry in collection.")
+
+    asset_col = bpy.data.collections.get(collection_name)
+    if asset_col is None:
+        raise ValueError(f"Collection not found: {collection_name!r}")
 
     out_dir = Path(render_dir).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     width, height = _parse_size(size_spec)
 
-    scene = bpy.context.scene
-    view_layer = bpy.context.view_layer
+    window = bpy.context.window
+    original_scene = window.scene if window is not None else bpy.context.scene
+    original_samples = [(owner, attr, getattr(owner, attr)) for owner, attr in _sample_targets(original_scene)]
+    hidden_lights = []
 
-    prev_camera = scene.camera
-    prev_override = view_layer.material_override
-    prev_res = (scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage)
-    prev_path = scene.render.filepath
-    prev_fmt = scene.render.image_settings.file_format
-
+    review_scene = bpy.data.scenes.new("_AssetReview_Scene")
     temp_col = bpy.data.collections.new("_AssetReview_Temp")
-    scene.collection.children.link(temp_col)
     created_objs = []
     created_data = []
     gray_mat = None
     rendered = []
+    neutral_world = None
 
     try:
+        review_scene.collection.children.link(asset_col)
+        review_scene.collection.children.link(temp_col)
+        review_scene.render.engine = original_scene.render.engine
+
+        # Neutral world so production HDRIs and colored worlds do not tint the clay review.
+        neutral_world = bpy.data.worlds.new("_AssetReview_World")
+        neutral_world.use_nodes = True
+        background = next((n for n in neutral_world.node_tree.nodes if n.type == "BACKGROUND"), None)
+        if background is not None:
+            background.inputs["Color"].default_value = (0.18, 0.18, 0.18, 1.0)
+            background.inputs["Strength"].default_value = 0.6
+        review_scene.world = neutral_world
+
+        if window is not None:
+            window.scene = review_scene
+        view_layer = review_scene.view_layers[0]
+
+        # Hide lights that belong to the asset so only the temporary review rig lights the turnaround.
+        # Do not hide source geometry: collection instances still need their source meshes.
+        for light in _asset_lights(asset_col):
+            hidden_lights.append((light, light.hide_render))
+            light.hide_render = True
+
         center = Vector(bounds["center"])
         size = Vector(bounds["size_m"])
         radius = max(size.length * 0.5, 0.25)
 
         cam_data = bpy.data.cameras.new("_AssetReview_Camera")
         cam_data.lens = 50.0
+        cam_data.sensor_fit = "HORIZONTAL"
         cam_data.clip_start = max(0.005, radius * 0.005)
         cam_data.clip_end = max(100.0, radius * 20.0)
         cam_obj = bpy.data.objects.new("_AssetReview_Camera", cam_data)
         temp_col.objects.link(cam_obj)
         created_objs.append(cam_obj)
         created_data.append(cam_data)
-        scene.camera = cam_obj
+        review_scene.camera = cam_obj
 
         # Neutral balanced 3-point studio lighting for honest form inspection
         lights = (
@@ -242,13 +365,19 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples):
             gray_mat = make_gray_material()
             view_layer.material_override = gray_mat
 
-        scene.render.resolution_x = width
-        scene.render.resolution_y = height
-        scene.render.resolution_percentage = 100
-        scene.render.image_settings.file_format = "PNG"
-        _set_samples(scene, samples)
+        review_scene.render.resolution_x = width
+        review_scene.render.resolution_y = height
+        review_scene.render.resolution_percentage = 100
+        review_scene.render.image_settings.file_format = "PNG"
+        _set_samples(review_scene, samples)
 
-        half_fov = cam_data.angle * 0.5
+        # Fit both axes. sensor_fit HORIZONTAL keeps angle_x on the width, including portrait sizes.
+        half_h = cam_data.angle_x * 0.5
+        half_v = cam_data.angle_y * 0.5
+        pixel_aspect = review_scene.render.pixel_aspect_x / max(review_scene.render.pixel_aspect_y, 1e-8)
+        if abs(pixel_aspect - 1.0) > 1e-6:
+            half_v = math.atan(math.tan(half_h) * (height / max(width * pixel_aspect, 1e-8)))
+        half_fov = min(half_h, half_v)
         fit_dist = max(radius / max(math.sin(half_fov), 0.15) * 1.25, 0.6)
 
         for view_name, az_deg, el_deg in RENDER_VIEWS:
@@ -262,15 +391,16 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples):
             )) * fit_dist
             _point_at(cam_obj, center)
             out_file = out_dir / f"{view_name}.png"
-            scene.render.filepath = str(out_file)
-            bpy.ops.render.render(write_still=True)
+            review_scene.render.filepath = str(out_file)
+            bpy.ops.render.render(write_still=True, scene=review_scene.name)
             rendered.append(str(out_file))
     finally:
-        view_layer.material_override = prev_override
-        scene.camera = prev_camera
-        scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = prev_res
-        scene.render.filepath = prev_path
-        scene.render.image_settings.file_format = prev_fmt
+        for light, was_hidden in hidden_lights:
+            light.hide_render = was_hidden
+        for owner, attr, value in original_samples:
+            setattr(owner, attr, value)
+        if window is not None and window.scene != original_scene:
+            window.scene = original_scene
         for obj in created_objs:
             bpy.data.objects.remove(obj, do_unlink=True)
         for datablock in created_data:
@@ -280,21 +410,28 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples):
                 bpy.data.lights.remove(datablock, do_unlink=True)
         if gray_mat is not None:
             bpy.data.materials.remove(gray_mat, do_unlink=True)
-        bpy.data.collections.remove(temp_col)
+        if temp_col.name in bpy.data.collections:
+            bpy.data.collections.remove(temp_col)
+        if review_scene.name in bpy.data.scenes:
+            bpy.data.scenes.remove(review_scene)
+        if neutral_world is not None and neutral_world.users == 0:
+            bpy.data.worlds.remove(neutral_world)
 
     return rendered
 
 
 def main():
     args = parse_args()
+    _guard_report_path(args.report)
     report = validate_collection(args.collection)
     if args.render_dir:
         report["renders"] = render_turnarounds(
-            report, args.render_dir, args.gray_override, args.size, args.samples
+            report, args.render_dir, args.gray_override, args.size, args.samples, args.collection
         )
         report["gray_override"] = bool(args.gray_override)
     if args.report:
         report_path = Path(args.report).expanduser().resolve()
+        _guard_report_path(args.report)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

@@ -32,7 +32,7 @@ Always check `bpy.data.libraries` paths start with `//`. In Blender, **File → 
 Asset files often keep neutral review lights or turnaround cameras for lookdev. When assembling a set:
 
 - Link or append only the **asset collection** itself, not the whole source scene.
-- Verify no `LIGHT` or `CAMERA` objects sit inside linked/asset collections unless a practical light (lamp bulb, neon sign, car headlight) is explicitly part of that asset.
+- Verify no `LIGHT` or `CAMERA` objects sit inside linked/asset collections unless a practical light (lamp bulb, neon sign, car headlight) is explicitly part of that asset. Mark an approved practical light by naming the object with the prefix Practical_ (case-insensitive, for example Practical_LampBulb) or by setting the object custom property practical_light to a truthy value. set_check.py accepts only those marked practical lights and still flags unmarked studio lights and cameras.
 - Run [set_check.py](../scripts/set_check.py) after assembly to catch hidden or inherited lights and cameras automatically.
 
 ## Origin, scale and contact discipline
