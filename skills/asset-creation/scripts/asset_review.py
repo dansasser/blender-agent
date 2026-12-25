@@ -373,12 +373,13 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
         review_scene.render.image_settings.file_format = "PNG"
         _set_samples(review_scene, samples)
 
-        # Fit both axes. sensor_fit HORIZONTAL keeps angle_x on the width, including portrait sizes.
+        # Fit both axes from the output aspect ratio. sensor_fit HORIZONTAL keeps
+        # angle_x on the width, but angle_y follows the camera sensor (often 3:2),
+        # not the render resolution, so derive the vertical half-angle from --size.
         half_h = cam_data.angle_x * 0.5
-        half_v = cam_data.angle_y * 0.5
-        pixel_aspect = review_scene.render.pixel_aspect_x / max(review_scene.render.pixel_aspect_y, 1e-8)
-        if abs(pixel_aspect - 1.0) > 1e-6:
-            half_v = math.atan(math.tan(half_h) * (height / max(width * pixel_aspect, 1e-8)))
+        aspect_w = width * review_scene.render.pixel_aspect_x
+        aspect_h = height * review_scene.render.pixel_aspect_y
+        half_v = math.atan(math.tan(half_h) * (aspect_h / max(aspect_w, 1e-8)))
         half_fov = min(half_h, half_v)
         fit_dist = max(radius / max(math.sin(half_fov), 0.15) * 1.25, 0.6)
 
