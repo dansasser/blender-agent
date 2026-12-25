@@ -300,6 +300,8 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
         review_scene.collection.children.link(asset_col)
         review_scene.collection.children.link(temp_col)
         review_scene.render.engine = original_scene.render.engine
+        # Match the source frame so keyed transforms and shape keys render the validated state.
+        review_scene.frame_set(original_scene.frame_current, subframe=original_scene.frame_subframe)
 
         # Neutral world so production HDRIs and colored worlds do not tint the clay review.
         neutral_world = bpy.data.worlds.new("_AssetReview_World")

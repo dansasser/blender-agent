@@ -10,6 +10,7 @@ from pathlib import Path
 import argparse
 import json
 import math
+import os
 import sys
 
 import bpy
@@ -24,6 +25,16 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", help="Optional JSON output path for audit results")
     return parser.parse_args(argv)
+
+
+
+def _guard_report_path(report):
+    if not report or not bpy.data.filepath:
+        return
+    report_path = Path(report).expanduser().resolve()
+    blend_path = Path(bpy.data.filepath).expanduser().resolve()
+    if os.path.normcase(str(report_path)) == os.path.normcase(str(blend_path)):
+        raise ValueError("--report must not target the open .blend file")
 
 
 def audit_libraries():
@@ -188,6 +199,7 @@ def scene_bounds():
 
 def main():
     args = parse_args()
+    _guard_report_path(args.report)
     libraries, missing, absolute = audit_libraries()
     collections, stray_lights, stray_cameras = audit_collections_and_strays()
     bounds = scene_bounds()
