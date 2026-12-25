@@ -10,6 +10,14 @@ List source assets, scene versions, dependent libraries, controls, reset procedu
 |---|---|---|---|---|
 | | | | | |
 
+### Asset and set stage gates
+
+Track new or rebuilt hero assets (`asset-creation`) and locations (`set-creation`) separately so nothing advances past an unapproved gate.
+
+| Asset or set | Lane (Quick Blockout / Professional / Staged) | Current gate | Last approved version | Inspection views | Decision | Next gate |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
 Use the existing inventory instead of duplicating it here if the production already has one. Identify what can be reused, what needs revision and what is missing. Record provisional positions separately from the approved opening marks.
 
 ## Current state

@@ -5,6 +5,8 @@
   "workspace": "workspace",
   "template": "templates/project",
   "skills": [
+    "asset-creation",
+    "set-creation",
     "stage-setup",
     "facial-rigging-and-expressions",
     "character-articulation",

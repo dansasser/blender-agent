@@ -1,7 +1,7 @@
 {
   "name": "blender-agent",
   "displayName": "Blender Agent",
-  "description": "A portable AI agent for Blender video production: staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
+  "description": "A portable AI agent for Blender video production: asset creation, set creation, staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
   "author": {
     "name": "Daniel T. Sasser II",
     "url": "https://gorombo.com/"

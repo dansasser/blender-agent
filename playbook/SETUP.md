@@ -31,7 +31,7 @@ python -B tools/agent.py
 
 If a command is missing, use the matching download link above and reopen the terminal. If your Python command is `py -3` on Windows or `python3` elsewhere, use that spelling wherever a line starts with `python`. Check that it reports at least 3.11. Start your agent app once and sign in if needed: Grok Bot, or `codex`, `opencode` or `claude` in a terminal.
 
-Expect **Verified package** and nine packaged skills. An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
+Expect **Verified package** and eleven packaged skills. An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
 
 ## 2 · Connect your project
 
@@ -63,6 +63,8 @@ MyProject/
   LEARNING.md
   .agents/
     skills/
+      asset-creation/
+      set-creation/
       stage-setup/
         SKILL.md
         agents/
@@ -77,7 +79,7 @@ A folder name that starts with a dot may be hidden. Turn on hidden files in your
 
 Start the app from your project folder and check the names. If the same skill is also installed for your whole computer, decide which one to keep before using it. Never overwrite someone else’s copy.
 
-**Grok Bot.** Grok Bot works on your computer through its desktop app. Start from the Blender Grok Bot template if you have it; its setup installs this package and the Blender connection for you. Otherwise clone or download this repository:
+**Grok Bot.** Grok Bot works on your computer through its desktop app. Start from [BlenderBot on Grok Bot](https://x.ai/bot/DlalU6n6kozj38wz-SaeL) if you use Grok Bot; its setup installs this package and the Blender connection for you. Otherwise clone or download this repository:
 
 ```sh
 git clone https://github.com/dansasser/blender-agent.git
@@ -85,7 +87,7 @@ git clone https://github.com/dansasser/blender-agent.git
 
 Then ask Grok Bot to read the package’s [AGENTS.md](../AGENTS.md) and load the skills from its [skills](../skills) folder. Keep the package folder together and unchanged, and keep each film in its own project folder beside it.
 
-**Install as a plugin instead.** Claude Code and Codex can install the nine skills as a plugin from this repository, so you do not have to copy them into each project.
+**Install as a plugin instead.** Claude Code and Codex can install the eleven skills as a plugin from this repository, so you do not have to copy them into each project.
 
 Claude Code: this repository is its own plugin marketplace, defined in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the plugin described in [.claude-plugin/plugin.json](../.claude-plugin/plugin.json). Inside Claude Code, run:
 
