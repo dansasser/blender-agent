@@ -19,7 +19,9 @@ from mathutils import Vector
 
 SCALE_TOL = 1e-4
 ORIGIN_Z_TOL = 0.01
+ORIGIN_BOUNDS_MARGIN_RATIO = 0.10
 RENDERABLE_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "CURVES"}
+GEOMETRY_TYPES = RENDERABLE_TYPES | {"ARMATURE"}
 RENDER_VIEWS = (
     ("front", 0.0, 6.0),
     ("side", 90.0, 6.0),
@@ -117,20 +119,70 @@ def world_bounds(objects, depsgraph):
     }
 
 
-def _origin_report(objects):
+def _is_collection_instance(obj):
+    return obj.type == "EMPTY" and getattr(obj, "instance_type", None) == "COLLECTION"
+
+
+def _is_named_root(obj):
+    base = obj.name.split(".")[0].strip().lower()
+    return base == "root" or base.endswith("_root") or base.startswith("root_")
+
+
+def _root_objects(objects):
+    """Objects that carry the asset-level pivot and must sit at the ground origin.
+
+    Armatures and objects named as a root always count. When the collection holds a
+    single geometry object and no armature, that object is the whole asset.
+    Other objects are articulated sub-parts, which may pivot at their own joints.
+    """
+    roots = {obj.name for obj in objects if obj.type == "ARMATURE" or _is_named_root(obj)}
+    asset_objects = [
+        obj for obj in objects
+        if obj.type in GEOMETRY_TYPES or _is_collection_instance(obj)
+    ]
+    has_armature = any(obj.type == "ARMATURE" for obj in objects)
+    if not has_armature and len(asset_objects) == 1:
+        roots.add(asset_objects[0].name)
+    return roots
+
+
+def _origin_near_bounds(loc, bounds):
+    """True when the origin is inside or near the asset bounds, None when bounds are unknown."""
+    if bounds is None:
+        return None
+    margin = max(ORIGIN_Z_TOL, ORIGIN_BOUNDS_MARGIN_RATIO * max(bounds["size_m"]))
+    for axis in range(3):
+        value = float(loc[axis])
+        if value < bounds["min"][axis] - margin or value > bounds["max"][axis] + margin:
+            return False
+    return True
+
+
+def _origin_report(objects, bounds):
+    roots = _root_objects(objects)
     origins = []
     off_pivot = []
     for obj in objects:
         loc = obj.matrix_world.translation
         world_origin = [round(float(v), 4) for v in loc]
         near_ground = abs(float(loc.z)) <= ORIGIN_Z_TOL
+        is_root = obj.name in roots
+        near_bounds = _origin_near_bounds(loc, bounds)
+        issue = None
+        if is_root and not near_ground:
+            issue = "root origin is not near ground Z=0"
+        elif not is_root and near_bounds is False:
+            issue = "sub-part origin is outside the asset bounds"
         origins.append({
             "name": obj.name,
             "type": obj.type,
             "world_origin": world_origin,
             "origin_z_near_ground": near_ground,
+            "role": "root" if is_root else "sub_part",
+            "origin_inside_or_near_bounds": near_bounds,
+            "issue": issue,
         })
-        if not near_ground:
+        if issue:
             off_pivot.append(obj.name)
     return origins, off_pivot
 
@@ -163,7 +215,7 @@ def validate_collection(name):
             stray_cameras.append(obj.name)
 
     bounds = world_bounds(objects, depsgraph)
-    origins, off_pivot = _origin_report(objects)
+    origins, off_pivot = _origin_report(objects, bounds)
     grounded = bounds is not None and abs(bounds["min"][2]) <= ORIGIN_Z_TOL
     warnings = []
     if not objects:
@@ -179,10 +231,14 @@ def validate_collection(name):
             f"Ground contact: lowest bound Z is {bounds['min'][2]} m (expected near 0.0 m if the geometry is grounded)."
         )
     if off_pivot:
+        details = ", ".join(
+            f"{entry['name']} ({entry['issue']})" for entry in origins if entry["issue"]
+        )
         warnings.append(
-            f"Object origin: {len(off_pivot)} origin(s) are not near Z=0.0 m "
-            f"(expected pivot at the ground origin, checked separately from geometry contact): "
-            + ", ".join(off_pivot)
+            f"Object origin: {len(off_pivot)} origin(s) failed the origin check "
+            f"(root and single-object origins must sit near ground Z=0.0 m; articulated sub-part "
+            f"origins may sit at their joint pivot but must stay inside or near the asset bounds; "
+            f"checked separately from geometry contact): " + details
         )
 
     return {
@@ -198,8 +254,13 @@ def validate_collection(name):
         },
         "origins": origins,
         "origin_check": {
-            "expected_pivot": "world origin at ground level (Z=0)",
+            "expected_pivot": (
+                "root, armature and single-object origins at ground level (Z=0); "
+                "articulated sub-part origins at the ground origin or at their joint pivot, "
+                "inside or near the asset bounds"
+            ),
             "tolerance_m": ORIGIN_Z_TOL,
+            "bounds_margin_ratio": ORIGIN_BOUNDS_MARGIN_RATIO,
             "origins_off_expected_pivot": off_pivot,
             "ok": len(off_pivot) == 0,
         },

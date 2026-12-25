@@ -43,7 +43,12 @@ If anything material is missing or ambiguous, **stop** and ask before creating g
 ### Gate 2 · Primary gray form
 Build the overall silhouette and proportions using a **neutral gray clay review material** (standard sculpting/modeling inspection shader so form reads clearly without color or dramatic lighting).
 - Break the silhouette into clean anatomical or structural parts (for characters: head, torso, arms, legs, hands/feet and major landmarks such as eye sockets, brow, nose/muzzle and jaw; for props/products: primary chassis, housings, grips, joints and moving parts).
-- Shape continuous forms with real modeling tools (`Mirror`, `Subdivision Surface`, extrude, loop cuts, inset, bevel, bridging, curves or sculpt/remesh). Do not leave overlapping stacks of raw primitive spheres and cylinders.
+- **Build characters and articulated assets as separate, articulation-ready clay pieces by default, right at Gate 2.** Do not fuse a character into one solid body mesh. A single solid piece cannot be articulated, and separate pieces let the director point to one part (for example the face, head, an arm, an eye or a garment) and have only that piece revised without disturbing or re-sculpting the rest of the model.
+  - Typical separate parts for an articulated character: head, neck/torso, arms, legs, hands/feet/hooves, removable eyes and eyelids, ears, tail, and removable clothing and accessories built over a complete body underneath.
+  - Give each joint a clean overlap or socket (neck-to-head, shoulder, hip, wrist/ankle) so rotating a part later never opens a visible gap.
+  - Use a single continuous deforming body mesh only when the director explicitly asks for one. Even then, keep eyes, teeth, hair, clothing and accessories as separate objects.
+  - See [Articulation-ready clay breakdown](references/staged-workflow.md#modeling-quality-baseline) for naming and joint details.
+- Shape each part as a clean continuous form with real modeling tools (`Mirror`, `Subdivision Surface`, extrude, loop cuts, inset, bevel, bridging, curves or sculpt/remesh). Do not leave overlapping stacks of raw primitive spheres and cylinders.
 - Save a new numbered version (e.g. `<asset>_v001.blend`).
 - Render **front, side, 3/4 and back** neutral gray inspection stills and report real-world dimensions.
 - **STOP.** Wait for the director's explicit approval of the primary form before adding secondary detail or materials.
@@ -72,7 +77,7 @@ Step up the approved hair/fur blockout (and fine surface detail) to the exact le
 ### Gate 6 · Clean asset package
 1. Put the asset inside **one clearly named collection** (no loose top-level objects).
 2. Apply scale (`1, 1, 1`) and verify clean object naming and modifiers.
-3. Set a sensible origin: feet centered on `Z = 0` facing `-Y` for characters/mascots; resting surface or grip/contact point for props/products.
+3. Set a sensible origin: the assembled asset rests on `Z = 0`, centered between the feet and facing `-Y` for characters/mascots (any root empty or armature at `(0, 0, 0)`); resting surface or grip/contact point for props/products. Individual articulated parts may keep their origin at their own joint pivot (see [Packaging standards](references/staged-workflow.md#packaging-standards)).
 4. Remove or keep out stray studio lights, cameras and test helpers from the asset collection.
 5. Run [asset_review.py](scripts/asset_review.py) to confirm scale, bounds, origin and clean collection structure.
 6. Save a versioned master `.blend` (never overwrite previously approved versions), deliver inspection stills and export GLB/FBX **only if requested**.

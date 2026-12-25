@@ -27,9 +27,15 @@ Frame each view from the evaluated world bounding box of the asset collection wi
 
 ## Modeling quality baseline
 
-- Start organic characters from a clean base mesh or continuous subdivision/sculpt-remesh blockout rather than leaving separate floating primitive balls.
+**Articulation-ready clay breakdown (Gate 2 default):**
+
+- Break characters and articulated assets into separate, watertight, clearly named clay meshes at Gate 2 (for example `Head`, `Torso`, `Arm_L`, `Arm_R`, `Leg_L`, `Leg_R`, `Hand_L`, `Hand_R`, `Foot_L`, `Foot_R`, `Eye_L`, `Eye_R`, `Eyelid_L`, `Eyelid_R`, `Ear_L`, `Ear_R`, `Tail`, `Hoodie`). Do not fuse them into one solid body mesh.
+- Include clean joint overlap or sockets (neck-to-head, shoulder, hip, wrist/ankle) so rotating parts during articulation never opens a visible gap.
+- Build removable clothing, armor and accessories over a complete body underneath so garments can come on and off cleanly.
+- Keep a single-piece continuous body mesh only when the director explicitly requests one, and even then keep eyes, teeth, hair, clothing and accessories as separate objects.
+- Shape each separate part as a clean continuous form with real modeling tools, rather than leaving stacks of raw or floating primitive balls.
 - Use non-destructive modifiers (`Mirror`, `Subdivision Surface`, `Bevel`, `Solidify`, `Weighted Normal`) while iterating, and verify shading normals before packaging.
-- Keep separate functional pieces named clearly (for example `Body`, `Eye_L`, `Eye_R`, `Hair_Blockout`, `Hoodie`, `Grip_Handle`).
+- Keep separate functional pieces named clearly (for example `Head`, `Torso`, `Eye_L`, `Eye_R`, `Hair_Blockout`, `Hoodie`, `Grip_Handle`).
 - Bevel hard edges so light catches them naturally; razor-sharp 90° edges read artificial under studio lighting.
 
 ## Hair and fur delivery rules
@@ -47,7 +53,8 @@ Choose the grooming method to match the **final delivery target** before leaving
 - **Collection:** one named root collection matching the asset (e.g. `Asset_Hero`, `Prop_Wrench`).
 - **Scale:** applied `(1.0, 1.0, 1.0)` on mesh, curve and armature objects in the collection; verify real-world size in meters.
 - **Origin:**
-  - Characters and mascots: world origin `(0, 0, 0)` centered between the feet with `Z = 0` on the ground plane, facing `-Y`.
+  - **Asset-level grounding and root pivot:** the assembled asset rests on `Z = 0`, centered on `X = 0`, facing `-Y`. Any root empty or armature sits at `(0, 0, 0)`.
+  - **Articulated sub-parts:** an individual movable part may place its object origin either at `(0, 0, 0)` or at its natural joint pivot (for example the shoulder, neck base or eye center) inside the asset's bounding volume, so it rotates cleanly. Do not move every part's origin onto the floor.
   - Props and products: functional resting surface on `Z = 0` or the exact grip/mount pivot, facing `-Y` where directional.
 - **Cleanliness:** no studio review lights, turnaround cameras, reference empties or unused test meshes inside the exported/linkable asset collection.
 - **Versioning:** save every approved gate as its own numbered `.blend` (for example `asset_v001.blend`, `asset_v002.blend`). Never overwrite an approved version.
