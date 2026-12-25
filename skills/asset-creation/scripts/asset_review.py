@@ -183,6 +183,8 @@ def _origin_report(objects, bounds):
             issue = "root origin is not near ground Z=0"
         elif not is_root and near_bounds is False:
             issue = "sub-part origin is outside the asset bounds"
+        elif not is_root and near_bounds is None:
+            issue = "sub-part origin could not be checked because the asset has no evaluated bounds"
         origins.append({
             "name": obj.name,
             "type": obj.type,

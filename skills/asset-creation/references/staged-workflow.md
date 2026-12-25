@@ -54,7 +54,7 @@ Choose the grooming method to match the **final delivery target** before leaving
 - **Scale:** applied `(1.0, 1.0, 1.0)` on mesh, curve and armature objects in the collection; verify real-world size in meters.
 - **Origin:**
   - **Asset-level grounding and root pivot:** the assembled asset rests on `Z = 0`, centered on `X = 0`, facing `-Y`. Any root empty or armature sits at `(0, 0, 0)`.
-  - **Articulated sub-parts:** an individual movable part may place its object origin either at `(0, 0, 0)` or at its natural joint pivot (for example the shoulder, neck base or eye center) inside the asset's bounding volume, so it rotates cleanly. Do not move every part's origin onto the floor.
+  - **Articulated sub-parts:** an individual movable part may place its object origin either at `(0, 0, 0)` or at its natural joint pivot (for example the shoulder, neck base or eye center), so it rotates cleanly. Either way, the sub-part origin must stay inside or near the asset's bounding volume. Do not move every part's origin onto the floor.
   - Props and products: functional resting surface on `Z = 0` or the exact grip/mount pivot, facing `-Y` where directional.
 - **Cleanliness:** no studio review lights, turnaround cameras, reference empties or unused test meshes inside the exported/linkable asset collection.
 - **Versioning:** save every approved gate as its own numbered `.blend` (for example `asset_v001.blend`, `asset_v002.blend`). Never overwrite an approved version.
