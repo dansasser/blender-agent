@@ -295,7 +295,7 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 
 *Fig. 17* · **The two frames that make a cut** · Across the first cut, check that the same hand holds the same tool in the same place. Across the second, check that the audience can tell where they are.
 
-**Build the film up in steps.** Ten seconds, then thirty, then the full minute. Join only what’s approved. When something changes, render just those frames and have the agent prove the approved ones are the same as before.
+**Build the film up in steps (visual-first pyramid).** Review drafts are **visual-only (no sound yet)** by default unless the director asks for sound early. Approve three low-res 10s clips one by one (or 5s/10s as preferred), join them into **30s Block 1** for continuous review, set it aside, approve the next three 10s clips and join **30s Block 2**, then join both 30s blocks into a **60s Block** and check the middle seam and flow. Join only what’s approved. Add sound (LoopCraft/SoundCraft or your chosen audio tool) and run full-resolution renders in the background only after the visual blocks are approved. When something changes, render just those frames and have the agent prove the approved ones are the same as before.
 
 **When the actor hits the set.** On the first cut his hat went through the car’s bumper as he sat up. The agent now checks every frame for this. The fix was in the action: he rolls clear before he sits up.
 

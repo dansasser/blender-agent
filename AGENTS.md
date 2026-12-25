@@ -27,7 +27,7 @@ During orientation, once the startup files are read, ask the director whether th
 This package and the project are separate folders. Paths in the package are relative to this file. Paths in a project are relative to its `PROJECT.md`. The package stays the same for everyone. All work, notes and approvals go in the project.
 
 - [Studio playbook](playbook/STUDIO.md): the ten parts of a production, in order. Join an existing project at the part it has reached.
-- [Clip production](skills/clip-production/SKILL.md) and [Studio playbook Part 8](playbook/STUDIO.md#8-animation): follow this review loop by default when producing video or takes—show short incremental drafts for inspection instead of waiting for a full render, unless the director says otherwise.
+- [Clip production](skills/clip-production/SKILL.md) and [Studio playbook Part 8](playbook/STUDIO.md#8-animation): follow this **visual-first pyramid review loop** by default—render low-res visual-only (no sound yet) draft clips (typically 10s, or 5s/10s as the director prefers), approve three 10s clips one by one → join into 30s Block 1 for approval → set aside and repeat for 30s Block 2 → join two 30s blocks into a 60s Block for approval—adding sound and full-resolution renders only after visual blocks are approved, unless the director says otherwise.
 - [Movement review](playbook/ARTICULATION_REVIEW.md): follow it for every new or changed movement.
 - [Setup](playbook/SETUP.md) and [readiness](playbook/READINESS.md): for a new computer or a new director.
 - [Field guide](playbook/FIELD_GUIDE.md): shortcuts and fixes.
