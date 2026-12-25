@@ -13,7 +13,7 @@
 
 **A portable AI agent for Blender video production. You direct.**
 
-Blender Agent gives an AI agent everything it needs to make videos in Blender under your direction: its instructions, nine production skills, an illustrated playbook and a package checker. It connects to Blender through the Blender Lab MCP server and runs in Grok Bot, Codex, OpenCode or Claude Code. It sets up and checks assets and stages, builds facial rigs and expressions, animates characters, measures motion quality, renders and assembles clips, and handles voices, sound design and the final mix. It shows you a few seconds at a time and waits for your approval before moving on.
+Blender Agent gives an AI agent everything it needs to make videos in Blender under your direction: its instructions, eleven production skills, an illustrated playbook and a package checker. It connects to Blender through the Blender Lab MCP server and runs in Grok Bot, Codex, OpenCode or Claude Code. It sets up and checks assets and stages, builds facial rigs and expressions, animates characters, measures motion quality, renders and assembles clips, and handles voices, sound design and the final mix. It shows you a few seconds at a time and waits for your approval before moving on.
 
 **[Read the illustrated playbook](https://dansasser.github.io/blender-agent/playbook/Studio.html)** · [Markdown edition](playbook/STUDIO.md) · [Install and connect](playbook/SETUP.md)
 
@@ -30,13 +30,15 @@ Install it and, on first open, its built-in `getting-started` onboarding takes o
 ## What's inside
 
 - **Agent instructions** in [AGENTS.md](AGENTS.md), plus the agent's [workspace](workspace/SOUL.md): who it is, how it talks, its job and its limits.
-- **Nine skills**, from setting the stage to the final mix.
+- **Eleven skills**, from creating assets and sets to the final mix.
 - **The playbook**, an illustrated guide to the ten parts of a production.
 - **A project starter** in [templates/project](templates/project/PROJECT.md), so every film gets its own brief, preferences and learning record.
 - **A package checker**, [tools/agent.py](tools/agent.py), which confirms the release is complete and unchanged.
 
 | Skill | Job |
 |---|---|
+| [`asset-creation`](skills/asset-creation/SKILL.md) | Build reusable assets in two lanes with gray-form gates |
+| [`set-creation`](skills/set-creation/SKILL.md) | Build and assemble reusable sets and environments |
 | [`stage-setup`](skills/stage-setup/SKILL.md) | Assemble and reset the stage |
 | [`facial-rigging-and-expressions`](skills/facial-rigging-and-expressions/SKILL.md) | Faces and expressions |
 | [`character-articulation`](skills/character-articulation/SKILL.md) | Bodies, hands, feet and props |
@@ -70,7 +72,7 @@ These tools are optional. If you prefer, name another audio tool in your project
 
 ## Install as a plugin
 
-If you use Claude Code or Codex, you can install the nine [skills](skills) as a plugin straight from this repository instead of copying them into a project.
+If you use Claude Code or Codex, you can install the eleven [skills](skills) as a plugin straight from this repository instead of copying them into a project.
 
 **Claude Code.** This repository is its own plugin marketplace, defined in [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json), with the plugin described in [.claude-plugin/plugin.json](.claude-plugin/plugin.json). Inside Claude Code, run:
 
@@ -108,7 +110,7 @@ python -B tools/agent.py
 python -B tools/agent.py --init ../MyProject
 ```
 
-Expect **Verified package v009** and the nine packaged skills. Then follow [Install and connect](playbook/SETUP.md) to add the skills to your project and connect Blender, and use the [readiness checks](playbook/READINESS.md) before asking the agent to edit anything.
+Expect **Verified package v009** and the eleven packaged skills. Then follow [Install and connect](playbook/SETUP.md) to add the skills to your project and connect Blender, and use the [readiness checks](playbook/READINESS.md) before asking the agent to edit anything.
 
 Keep this folder together and unchanged. Your films live in their own folders.
 
@@ -128,7 +130,7 @@ Keep this folder together and unchanged. Your films live in their own folders.
 ```text
 AGENTS.md          instructions the agent reads first
 workspace/         the agent's tools, persona, role, user and security rules
-skills/            the nine skills, with references and helper scripts
+skills/            the eleven skills, with references and helper scripts
 playbook/          illustrated playbook (Studio.html), setup, readiness and field guide
 templates/project/ starter files for a new film project
 tools/agent.py     package checker and project starter

@@ -1,0 +1,85 @@
+---
+name: asset-creation
+description: Create or rebuild reusable Blender assets (characters, mascots, props and products) in any visual style. Asks the director to choose Quick Blockout or Professional Asset Build, enforces neutral gray-form stop-and-review gates before lookdev, hair/fur grooming or rigging, validates collections/scale/origins, and packages versioned .blend files with optional GLB/FBX exports.
+---
+
+# Asset Creation
+
+Build reusable, clean Blender assets under the director's review. Works for characters, mascots, props and products in any visual style (realistic, stylized or graphic). Never lock a project into a single look, and never combine modeling, materials, hair/fur grooming, rigging and export into one unreviewed pass.
+
+## Before you start
+
+1. **Check the project library first.** Look inside the project's approved asset folders before creating anything new. Reuse or revise an existing asset only with the director's approval, and never overwrite an approved version.
+2. **Confirm the brief.** Record:
+   - Asset category (character, mascot, prop, product) and intended shots or actions
+   - Visual style target and any reference images or existing base meshes
+   - Real-world dimensions (meters) and front orientation (`-Y` forward, `+Z` up)
+   - Delivery target: Blender-native renders only, or real-time/export formats (GLB, FBX, USD)
+   - Project folder chosen with the director (never default user projects into `ArtCraft` or an unrelated app folder)
+3. **Focus on the connected Blender instance.** Ignore unrelated open Blender windows on the computer unless the director explicitly directs you to one.
+
+## Choose the lane (required)
+
+Before modeling, ask the director which lane they want (unless they already named one):
+
+| Lane | When to use | What you deliver |
+|---|---|---|
+| **Quick Blockout** | Placeholders, camera tests, layout checks or early staging | Fast primitives or simple proxy forms, explicitly labeled **BLOCKOUT** in the name, report and preview. Never present it as a finished hero asset. |
+| **Professional Asset Build** | Reusable hero characters, mascots, props or products | Staged modeling with hard visual checkpoints. Stop and wait for director approval after every gate below. |
+
+## Professional Asset Build (staged gates)
+
+Consult [Staged workflow and standards](references/staged-workflow.md) for gray review shader setup, turnaround angles, hair/fur delivery rules and packaging standards. Run [asset_review.py](scripts/asset_review.py) to validate collections and render neutral gray 4-angle stills.
+
+Never skip ahead past an unapproved gate.
+
+### Gate 1 · Starting point
+Confirm references, real-world scale, `-Y` front orientation, delivery target and starting geometry:
+- An approved clean base mesh or existing `.blend` asset, **or**
+- A fresh modeling blockout built from structured forms.
+
+If anything material is missing or ambiguous, **stop** and ask before creating geometry.
+
+### Gate 2 · Primary gray form
+Build the overall silhouette and proportions using a **neutral gray clay review material** (standard sculpting/modeling inspection shader so form reads clearly without color or dramatic lighting).
+- Break the silhouette into clean anatomical or structural parts (for characters: head, torso, arms, legs, hands/feet and major landmarks such as eye sockets, brow, nose/muzzle and jaw; for props/products: primary chassis, housings, grips, joints and moving parts).
+- Shape continuous forms with real modeling tools (`Mirror`, `Subdivision Surface`, extrude, loop cuts, inset, bevel, bridging, curves or sculpt/remesh). Do not leave overlapping stacks of raw primitive spheres and cylinders.
+- Save a new numbered version (e.g. `<asset>_v001.blend`).
+- Render **front, side, 3/4 and back** neutral gray inspection stills and report real-world dimensions.
+- **STOP.** Wait for the director's explicit approval of the primary form before adding secondary detail or materials.
+
+### Gate 3 · Secondary form and hair/fur blockout
+Refine features, clothing/armor/panel shapes, seams, recesses, bevels and structural transitions in neutral gray.
+- For characters or mascots with hair or fur, block out the **volume, parting, silhouette and flow** as sculpted or curve-based masses in neutral gray — not final individual strands.
+- Save a new numbered version.
+- Render updated 4-angle turnarounds plus close-ups of key features (face, hands, hero details).
+- **STOP.** Wait for director approval before starting lookdev or color shading.
+
+### Gate 4 · Lookdev (materials, eyes and UVs)
+Only *after* the gray form is approved:
+- Create clean UVs and build PBR or procedural materials appropriate to the style target (for characters: skin shading/subsurface scattering where suited, layered eyes with cornea/iris/pupil, clothing roughness and weave variation).
+- Review under neutral studio lighting first so colors and roughness read honestly.
+- Save a new numbered version and render neutral-lit 4-angle stills and close-ups.
+- **STOP.** Wait for director approval before grooming or final detail.
+
+### Gate 5 · Detail and grooming
+Step up the approved hair/fur blockout (and fine surface detail) to the exact level requested:
+- **Blender-native renders:** use Blender Hair Curves with clumping, taper, frizz and Principled Hair BSDF (or matching geometry curves).
+- **GLB / FBX / real-time export:** use **hair cards** or **modeled/sculpted tufts** with baked maps — never rely on Blender-only hair particle/curve shaders surviving export.
+- Save a new numbered version and render close-ups plus turnarounds.
+- **STOP.** Wait for director approval before final packaging.
+
+### Gate 6 · Clean asset package
+1. Put the asset inside **one clearly named collection** (no loose top-level objects).
+2. Apply scale (`1, 1, 1`) and verify clean object naming and modifiers.
+3. Set a sensible origin: feet centered on `Z = 0` facing `-Y` for characters/mascots; resting surface or grip/contact point for props/products.
+4. Remove or keep out stray studio lights, cameras and test helpers from the asset collection.
+5. Run [asset_review.py](scripts/asset_review.py) to confirm scale, bounds, origin and clean collection structure.
+6. Save a versioned master `.blend` (never overwrite previously approved versions), deliver inspection stills and export GLB/FBX **only if requested**.
+7. Record the approved version, relative path, dimensions, export status and known limits in the project's `PROJECT.md`.
+
+## Rigging handoff
+
+Do **not** rig inside the same pass as initial modeling. Once the director approves the packaged asset:
+- Hand off body, limb, prop and movement setup to [character-articulation](../character-articulation/SKILL.md).
+- Hand off facial controls and expression sheets to [facial-rigging-and-expressions](../facial-rigging-and-expressions/SKILL.md).

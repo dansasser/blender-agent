@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set Creation"
+  short_description: "Build and assemble reusable Blender sets from layout through dressing"
+  default_prompt: "Use $set-creation to plan and build this location in stages, link approved assets cleanly, and prepare it for stage-setup."

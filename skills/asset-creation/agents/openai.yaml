@@ -1,0 +1,4 @@
+interface:
+  display_name: "Asset Creation"
+  short_description: "Build reusable Blender assets in two lanes with gray-form approval gates"
+  default_prompt: "Use $asset-creation to check the library, confirm Quick Blockout or Professional Asset Build, and step through each approved stage."

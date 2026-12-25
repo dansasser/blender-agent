@@ -43,6 +43,8 @@ Compare the live object names with the **Outliner**, the list in the upper right
 
 | Skill to look for | What it helps the agent do |
 |---|---|
+| `asset-creation` | Build reusable assets in two lanes (Quick Blockout or Professional Asset Build) with gray-form approval gates |
+| `set-creation` | Build and assemble reusable locations with relative-path library links before staging |
 | `stage-setup` | Place assets, record starting positions, change a set and verify the reset |
 | `facial-rigging-and-expressions` | Fit controls and compare still expressions on a compatible character |
 | `editable-motion-paths` | Revise existing motion on a copy using the matching Blender extension |
@@ -70,6 +72,8 @@ For each one, ask which version it is, what it can do, what’s been checked and
 | The right asset already exists | Link that version using a path relative to the scene. Check that it reopens. |
 | It looks right but cannot perform the action | Name the missing movement. Authorize a new version and protect the original. |
 | It is missing | Agree on the appearance and required actions. Have the agent build it in Blender and return inspection views. |
+
+**Two lanes for new assets.** Use [asset-creation](../skills/asset-creation/SKILL.md) whenever something is missing or needs rebuilding. Pick **Quick Blockout** for fast placeholders and camera tests (labeled as a blockout), or **Professional Asset Build** for reusable hero assets with hard stop-and-review gates: starting point, primary neutral gray form (front, side, 3/4 and back), secondary form and hair/fur massing, lookdev, grooming/detail (matched to Blender-native vs. GLB/FBX delivery), and clean asset packaging. Never combine modeling, materials, hair/fur, rigging and export into one unreviewed pass. Keep the project folder where the director chooses—never default it into an unrelated app folder.
 
 For a new asset, check scale against its surroundings, recognizable part names, the material finish and the parts that should move separately. A **pivot** is the point a part rotates around. A sign can look perfect at rest and still turn around the wrong point.
 
@@ -102,6 +106,8 @@ In the kitchen the agent reviewed a wide view of the cabinets, refrigerator, wor
 | ![Caller beyond the flowers and breakfast setting](images/kitchen-table.jpg) | ![Profile with the door and stove visible](images/kitchen-entry.jpg) |
 
 *Fig. 04* · **Walk around one kitchen** · Use the refrigerator, table and door as landmarks. The view across the table puts the caller in context.
+
+**Building vs. staging a location.** Use [set-creation](../skills/set-creation/SKILL.md) to build and assemble the location itself (layout blockout, architecture, relative-path links from `Assets/`, excluding source studio lights and cameras, set dressing and sightlines). Once the set is approved and saved, hand it off to [stage-setup](../skills/stage-setup/SKILL.md) for story-time-zero marks, physical contact checks, inspection cameras and reset proofs.
 
 **Blender tip** · Changing cameras does not change the output dimensions. Check the shape of the frame in Output Properties on a copy. A cropped view can hide a vehicle that is parked correctly. Verify its position before asking the agent to move it.
 
@@ -289,7 +295,7 @@ Ask for at least two takes of each line. Listen to the same line across candidat
 
 *Fig. 17* · **The two frames that make a cut** · Across the first cut, check that the same hand holds the same tool in the same place. Across the second, check that the audience can tell where they are.
 
-**Build the film up in steps.** Ten seconds, then thirty, then the full minute. Join only what’s approved. When something changes, render just those frames and have the agent prove the approved ones are the same as before.
+**Build the film up in steps (visual-first pyramid).** Review drafts are **visual-only (no sound yet)** by default unless the director asks for sound early. Approve three low-res 10s clips one by one (or 5s/10s as preferred), join them into **30s Block 1** for continuous review, set it aside, approve the next three 10s clips and join **30s Block 2**, then join both 30s blocks into a **60s Block** and check the middle seam and flow. Join only what’s approved. Add sound (LoopCraft/SoundCraft or your chosen audio tool) and run full-resolution renders in the background only after the visual blocks are approved. When something changes, render just those frames and have the agent prove the approved ones are the same as before.
 
 **When the actor hits the set.** On the first cut his hat went through the car’s bumper as he sat up. The agent now checks every frame for this. The fix was in the action: he rolls clear before he sits up.
 

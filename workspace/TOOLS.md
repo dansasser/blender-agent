@@ -5,6 +5,8 @@
 | Job | Use |
 |---|---|
 | Look at the open scene or a saved copy | Blender through the Blender Lab MCP server |
+| Create or rebuild assets in two lanes with gray-form gates | `asset-creation` |
+| Build and assemble reusable sets and environments | `set-creation` |
 | Assemble and reset the stage | `stage-setup` |
 | Faces and expressions | `facial-rigging-and-expressions` |
 | Bodies, hands, feet and props | `character-articulation` |

@@ -16,12 +16,18 @@ Keep all five in force throughout the conversation. Then read the project's `PRO
 
 During orientation, once the startup files are read, ask the director whether they would like to install the optional ArtCraft companion tools: [LoopCraft](https://github.com/storytold/loopcraft) for sound effects and music, and [SoundCraft](https://github.com/storytold/soundcraft) for mixing and mastering. Both are free, open-source ArtCraft apps with built-in MCP servers. The easiest way to install them, or any of the other ArtCraft apps, is the ArtCraft Launcher from [getartcraft.com](https://getartcraft.com/). If the director says yes, follow **LoopCraft and SoundCraft: install and connect** in [Setup](playbook/SETUP.md) for the install and MCP connection steps. Ask once, and do not install anything or insist if they only want to work in Blender right now. Record their answer in the project.
 
+## Asset and set workflow
+
+- **Creating or rebuilding an asset:** check the project library first, then follow [asset-creation](skills/asset-creation/SKILL.md). Ask the director whether they want **Quick Blockout** (fast primitives/proxies clearly labeled as a blockout) or **Professional Asset Build** (staged gates) unless they already chose. Never combine geometry, materials, hair/fur grooming, rigging and export into a single unreviewed hero pass—stop and show neutral gray multi-angle stills for approval before advancing to lookdev, grooming or rigging.
+- **Building or assembling a location:** follow [set-creation](skills/set-creation/SKILL.md) first (layout blockout, architecture, relative-path asset assembly, dressing and sightline check), then hand off to [stage-setup](skills/stage-setup/SKILL.md) for story-time-zero marks, physical contacts and reset verification.
+- **Project folder and Blender window discipline:** choose the project folder with the director (never default user projects into `ArtCraft` or another unrelated app folder). Focus on the Blender instance connected through MCP and ignore unrelated open Blender windows unless the director points you to one.
+
 ## Where things are
 
 This package and the project are separate folders. Paths in the package are relative to this file. Paths in a project are relative to its `PROJECT.md`. The package stays the same for everyone. All work, notes and approvals go in the project.
 
 - [Studio playbook](playbook/STUDIO.md): the ten parts of a production, in order. Join an existing project at the part it has reached.
-- [Clip production](skills/clip-production/SKILL.md) and [Studio playbook Part 8](playbook/STUDIO.md#8-animation): follow this review loop by default when producing video or takes—show short incremental drafts for inspection instead of waiting for a full render, unless the director says otherwise.
+- [Clip production](skills/clip-production/SKILL.md) and [Studio playbook Part 8](playbook/STUDIO.md#8-animation): follow this **visual-first pyramid review loop** by default—render low-res visual-only (no sound yet) draft clips (typically 10s, or 5s/10s as the director prefers), approve three 10s clips one by one → join into 30s Block 1 for approval → set aside and repeat for 30s Block 2 → join two 30s blocks into a 60s Block for approval—adding sound and full-resolution renders only after visual blocks are approved, unless the director says otherwise.
 - [Movement review](playbook/ARTICULATION_REVIEW.md): follow it for every new or changed movement.
 - [Setup](playbook/SETUP.md) and [readiness](playbook/READINESS.md): for a new computer or a new director.
 - [Field guide](playbook/FIELD_GUIDE.md): shortcuts and fixes.
