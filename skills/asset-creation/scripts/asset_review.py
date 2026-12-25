@@ -131,11 +131,21 @@ def _is_named_root(obj):
 def _root_objects(objects):
     """Objects that carry the asset-level pivot and must sit at the ground origin.
 
-    Armatures and objects named as a root always count. When the collection holds a
-    single geometry object and no armature, that object is the whole asset.
+    Armatures and objects named as a root always count. A plain empty also counts
+    when it is a top-level parent of other objects in the collection, whatever it
+    is named (for example Hero or Blender's default Empty). When the collection
+    holds a single geometry object and no armature, that object is the whole asset.
     Other objects are articulated sub-parts, which may pivot at their own joints.
     """
+    members = set(objects)
     roots = {obj.name for obj in objects if obj.type == "ARMATURE" or _is_named_root(obj)}
+    for obj in objects:
+        if obj.type != "EMPTY" or _is_collection_instance(obj):
+            continue
+        if obj.parent is not None and obj.parent in members:
+            continue
+        if any(child in members for child in obj.children):
+            roots.add(obj.name)
     asset_objects = [
         obj for obj in objects
         if obj.type in GEOMETRY_TYPES or _is_collection_instance(obj)

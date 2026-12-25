@@ -81,7 +81,7 @@
     "skills/asset-creation/SKILL.md": "462b6c854bc7039c9d4089d89584ab1356494455d59267c49e1aa728525dd1cc",
     "skills/asset-creation/agents/openai.yaml": "203a728e60e00636164fb9b5202245181e6e253f5843fb6ba0506db21e0f3e23",
     "skills/asset-creation/references/staged-workflow.md": "a2f4d7d5390ba1a1c8f32dbaab2392f2f7d18b57a53b8e18bf49ec979d867714",
-    "skills/asset-creation/scripts/asset_review.py": "d1c6bba9c75c98614b37d628b6bde3ee23c513034eee5d47522aca0bd16cf665",
+    "skills/asset-creation/scripts/asset_review.py": "78f2bd02a43205002f0b2ece0e43d92abe1d0e8dfa754c1f7c21167420216d7e",
     "skills/character-articulation/SKILL.md": "2f1416424e8247ca021dd4794c57e274a67076efc2cba4b1f5cc5c8d1ab07eee",
     "skills/character-articulation/agents/openai.yaml": "f0915002fdc9b21753e5775cc7b1d7c5ac3d8c35e7f5b5dffa2d3369a618eceb",
     "skills/character-articulation/references/acting.md": "cc6a5002f5b2826c215840e42e687f011c6a336e2296944c818c4acd374133bb",
