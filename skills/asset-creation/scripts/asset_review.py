@@ -1,11 +1,21 @@
 """Validate a Blender asset collection and optionally render neutral gray 4-angle stills.
 
+With --render-dir and --reference <image>, also renders a front close-up of the
+upper part of the asset and writes a side-by-side reference sheet
+(compare_ref.png) and a front reference overlay (overlay_front.png) for visual
+likeness checks. Image compositing uses only Blender's bundled Python and numpy.
+
 Never modifies or saves over the input .blend file.
 
 Example (background Blender):
   blender --background hero_v001.blend --python asset_review.py -- \
     --collection Hero --render-dir renders/hero_v001_gray --gray-override \
     --report renders/hero_v001_gray/report.json
+
+Reference comparison (requires --render-dir):
+  blender --background hero_v001.blend --python asset_review.py -- \
+    --collection Hero --render-dir renders/hero_v001_gray --gray-override \
+    --reference references/hero_front.png --report renders/hero_v001_gray/report.json
 """
 from pathlib import Path
 import argparse
@@ -13,6 +23,8 @@ import json
 import math
 import os
 import sys
+
+import numpy as np
 
 import bpy
 from mathutils import Vector
@@ -28,6 +40,14 @@ RENDER_VIEWS = (
     ("three_quarter", 35.0, 12.0),
     ("back", 180.0, 8.0),
 )
+FRONT_VIEW = RENDER_VIEWS[0]
+CLOSEUP_FRACTION = 0.45
+CLOSEUP_NAME = "closeup_front"
+COMPARE_NAME = "compare_ref"
+OVERLAY_NAME = "overlay_front"
+SHEET_BACKGROUND = 0.16
+SHEET_DIVIDER = 0.42
+OVERLAY_ALPHA = 0.48
 
 
 def parse_args():
@@ -40,6 +60,13 @@ def parse_args():
     parser.add_argument("--report", help="Optional JSON output path for validation metrics")
     parser.add_argument("--size", default="960x960", help="Render size WIDTHxHEIGHT (default: 960x960)")
     parser.add_argument("--samples", type=int, default=32, help="Render samples where supported")
+    parser.add_argument(
+        "--reference",
+        help=(
+            "Optional reference image. Requires --render-dir. Adds closeup_front.png, "
+            "compare_ref.png (reference | front | close-up) and overlay_front.png"
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -343,7 +370,214 @@ def _asset_lights(collection):
     return [obj for obj in iter_collection_objects(collection) if obj.type == "LIGHT"]
 
 
-def render_turnarounds(report, render_dir, gray_override, size_spec, samples, collection_name):
+def _same_path(a, b):
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+def _collides(a, b):
+    """True when two resolved paths name the same file, including through hard links."""
+    if _same_path(a, b):
+        return True
+    try:
+        return a.exists() and b.exists() and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _check_reference(args):
+    """Validate --reference and return its resolved path, or None when not requested."""
+    if not args.reference:
+        return None
+    if not args.render_dir:
+        raise ValueError(
+            "--reference requires --render-dir, because closeup_front.png, compare_ref.png "
+            "and overlay_front.png are written into the render folder"
+        )
+    ref = Path(args.reference).expanduser().resolve()
+    if not ref.exists():
+        raise ValueError(f"--reference file not found: {args.reference}")
+    if not ref.is_file():
+        raise ValueError(f"--reference must be an image file, not a folder: {args.reference}")
+    # Decode once up front so an unreadable reference fails before any render is written.
+    _load_rgba(ref)
+    return ref
+
+
+def _planned_images(args):
+    if not args.render_dir:
+        return []
+    out_dir = Path(args.render_dir).expanduser().resolve()
+    names = [name for name, _, _ in RENDER_VIEWS]
+    if args.reference:
+        names += [CLOSEUP_NAME, COMPARE_NAME, OVERLAY_NAME]
+    return [out_dir / f"{name}.png" for name in names]
+
+
+def _check_output_collisions(args, ref):
+    '''Reject outputs that would overwrite the open .blend, the reference, or another output.'''
+    blend = Path(bpy.data.filepath).expanduser().resolve() if bpy.data.filepath else None
+    images = _planned_images(args)
+    report = Path(args.report).expanduser().resolve() if args.report else None
+    for out in images + ([report] if report is not None else []):
+        # Resolve each output itself so a symlinked output file cannot slip past the check.
+        target = out.resolve()
+        if blend is not None and _collides(target, blend):
+            raise ValueError(f"Output {out} would overwrite the open .blend file")
+        if ref is not None and _collides(target, ref):
+            raise ValueError(f"Output {out} would overwrite the --reference image; choose another folder or name")
+    if report is not None:
+        for image in images:
+            if _collides(report.resolve(), image.resolve()):
+                raise ValueError(f"--report {report} would overwrite the rendered image {image}; choose another report path")
+
+
+def _load_rgba(path):
+    """Load an image as a bottom-up float32 (H, W, 4) array of stored display values."""
+    try:
+        img = bpy.data.images.load(str(path), check_existing=False)
+    except RuntimeError as exc:
+        raise ValueError(f"Could not load image {path}: {exc}") from exc
+    try:
+        width, height = int(img.size[0]), int(img.size[1])
+        channels = int(img.channels)
+        if width <= 0 or height <= 0 or channels <= 0:
+            raise ValueError(f"Could not read image (unsupported or unreadable image file): {path}")
+        buf = np.empty(len(img.pixels), dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        # 8-bit images return their stored display values, but float buffers (16-bit PNG,
+        # TIFF, EXR) return scene-linear values. Encode those to sRGB so the reference
+        # keeps its normal brightness in the comparison images.
+        linear = bool(img.is_float) and img.colorspace_settings.name != "Non-Color"
+        premultiplied = img.alpha_mode == "PREMUL"
+    finally:
+        bpy.data.images.remove(img)
+    if buf.size != width * height * channels:
+        raise ValueError(f"Unexpected pixel layout in image: {path}")
+    data = buf.reshape(height, width, channels)
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    if channels >= 3:
+        rgba[..., :3] = data[..., :3]
+        if channels >= 4:
+            rgba[..., 3] = data[..., 3]
+    else:
+        rgba[..., :3] = data[..., :1]
+        if channels == 2:
+            rgba[..., 3] = data[..., 1]
+    if premultiplied:
+        alpha = rgba[..., 3:4]
+        rgba[..., :3] = np.where(alpha > 1e-6, rgba[..., :3] / np.maximum(alpha, 1e-6), 0.0)
+    if linear:
+        rgba[..., :3] = _linear_to_srgb(rgba[..., :3])
+    return np.clip(rgba, 0.0, 1.0)
+
+
+def _linear_to_srgb(values):
+    values = np.clip(values, 0.0, 1.0)
+    return np.where(values <= 0.0031308, values * 12.92, 1.055 * np.power(values, 1.0 / 2.4) - 0.055)
+
+
+def _save_rgba(path, rgba):
+    """Save a bottom-up float32 (H, W, 4) array as PNG without changing its stored values."""
+    height, width = rgba.shape[:2]
+    img = bpy.data.images.new("_AssetReview_Composite", width=width, height=height, alpha=True)
+    try:
+        # Byte images keep pixel values as stored, so the PNG matches the source renders
+        # instead of being re-encoded through the scene view transform.
+        img.pixels.foreach_set(np.ascontiguousarray(np.clip(rgba, 0.0, 1.0), dtype=np.float32).ravel())
+        img.filepath_raw = str(path)
+        img.file_format = "PNG"
+        img.save()
+    finally:
+        bpy.data.images.remove(img)
+
+
+def _resize_bilinear(src, out_h, out_w):
+    """Resize an (H, W, C) array with bilinear sampling in pure numpy."""
+    in_h, in_w = src.shape[:2]
+    if (in_h, in_w) == (out_h, out_w):
+        return src.copy()
+    ys = np.clip((np.arange(out_h, dtype=np.float64) + 0.5) * in_h / out_h - 0.5, 0, in_h - 1)
+    xs = np.clip((np.arange(out_w, dtype=np.float64) + 0.5) * in_w / out_w - 0.5, 0, in_w - 1)
+    y0 = np.floor(ys).astype(np.intp)
+    x0 = np.floor(xs).astype(np.intp)
+    y1 = np.minimum(y0 + 1, in_h - 1)
+    x1 = np.minimum(x0 + 1, in_w - 1)
+    wy = (ys - y0).astype(np.float32)[:, None, None]
+    wx = (xs - x0).astype(np.float32)[None, :, None]
+    work = src
+    if src.shape[2] == 4:
+        # Interpolate premultiplied color so transparent pixels do not bleed dark fringes.
+        work = src.copy()
+        work[..., :3] *= work[..., 3:4]
+    top = work[y0][:, x0] * (1.0 - wx) + work[y0][:, x1] * wx
+    bottom = work[y1][:, x0] * (1.0 - wx) + work[y1][:, x1] * wx
+    out = (top * (1.0 - wy) + bottom * wy).astype(np.float32)
+    if src.shape[2] == 4:
+        alpha = out[..., 3:4]
+        out[..., :3] = np.where(alpha > 1e-6, out[..., :3] / np.maximum(alpha, 1e-6), 0.0)
+    return out
+
+
+def _fit_size(src_h, src_w, box_h, box_w):
+    scale = min(box_h / src_h, box_w / src_w)
+    return max(1, min(box_h, int(round(src_h * scale)))), max(1, min(box_w, int(round(src_w * scale))))
+
+
+def _flatten(rgba, background):
+    alpha = rgba[..., 3:4]
+    rgb = rgba[..., :3] * alpha + background * (1.0 - alpha)
+    return np.concatenate([rgb, np.ones_like(alpha)], axis=2)
+
+
+def _fit_into(canvas, image, top, left, box_h, box_w, background=None):
+    """Aspect-fit image into the canvas box and center it. Returns the placed rectangle."""
+    fit_h, fit_w = _fit_size(image.shape[0], image.shape[1], box_h, box_w)
+    fitted = _resize_bilinear(image, fit_h, fit_w)
+    off_y = top + (box_h - fit_h) // 2
+    off_x = left + (box_w - fit_w) // 2
+    region = canvas[off_y:off_y + fit_h, off_x:off_x + fit_w]
+    if background is None:
+        region[...] = fitted
+    else:
+        alpha = fitted[..., 3:4]
+        region[..., :3] = fitted[..., :3] * alpha + region[..., :3] * (1.0 - alpha)
+        region[..., 3] = 1.0
+    return off_y, off_x, fit_h, fit_w
+
+
+def build_reference_comparisons(reference, out_dir, front_path, closeup_path):
+    """Write compare_ref.png and overlay_front.png next to the turnaround renders."""
+    ref = _load_rgba(reference)
+    front = _load_rgba(front_path)
+    closeup = _load_rgba(closeup_path)
+    height, width = front.shape[:2]
+
+    divider = max(2, int(round(width / 240)))
+    sheet = np.empty((height, width * 3 + divider * 2, 4), dtype=np.float32)
+    sheet[..., :3] = SHEET_BACKGROUND
+    sheet[..., 3] = 1.0
+    for index, panel in enumerate((ref, front, closeup)):
+        left = index * (width + divider)
+        _fit_into(sheet, panel, 0, left, height, width, background=SHEET_BACKGROUND)
+        if index < 2:
+            sheet[:, left + width:left + width + divider, :3] = SHEET_DIVIDER
+    compare_path = out_dir / f"{COMPARE_NAME}.png"
+    _save_rgba(compare_path, sheet)
+
+    overlay = _flatten(front, SHEET_BACKGROUND)
+    fit_h, fit_w = _fit_size(ref.shape[0], ref.shape[1], height, width)
+    fitted = _resize_bilinear(ref, fit_h, fit_w)
+    off_y = (height - fit_h) // 2
+    off_x = (width - fit_w) // 2
+    region = overlay[off_y:off_y + fit_h, off_x:off_x + fit_w]
+    weight = OVERLAY_ALPHA * fitted[..., 3:4]
+    region[..., :3] = region[..., :3] * (1.0 - weight) + fitted[..., :3] * weight
+    overlay_path = out_dir / f"{OVERLAY_NAME}.png"
+    _save_rgba(overlay_path, overlay)
+    return compare_path, overlay_path
+
+
+def render_turnarounds(report, render_dir, gray_override, size_spec, samples, collection_name, reference=None):
     bounds = report["bounds"]
     if bounds is None:
         raise ValueError("Cannot render turnarounds: no renderable geometry in collection.")
@@ -368,6 +602,7 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
     gray_mat = None
     rendered = []
     neutral_world = None
+    closeup_file = None
 
     try:
         review_scene.collection.children.link(asset_col)
@@ -456,20 +691,34 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
         half_fov = min(half_h, half_v)
         fit_dist = max(radius / max(math.sin(half_fov), 0.15) * 1.25, 0.6)
 
-        for view_name, az_deg, el_deg in RENDER_VIEWS:
+        views = [(view_name, az_deg, el_deg, center, fit_dist) for view_name, az_deg, el_deg in RENDER_VIEWS]
+        if reference is not None:
+            # Front close-up of the upper part of the asset (face, head, upper body or focal area).
+            upper_h = max(float(size.z) * CLOSEUP_FRACTION, 1e-4)
+            close_center = Vector((center.x, center.y, bounds["max"][2] - upper_h * 0.5))
+            # Frame the upper band by its height (plus the front-to-back depth) so wide or
+            # elongated assets still get a real close-up; the sides may crop horizontally.
+            close_half = max(upper_h, float(size.y)) * 0.5
+            close_fit = max(close_half / max(math.tan(half_v), 0.05) * 1.25, 0.3)
+            views.append((CLOSEUP_NAME, FRONT_VIEW[1], FRONT_VIEW[2], close_center, close_fit))
+
+        for view_name, az_deg, el_deg, view_center, view_fit in views:
             az = math.radians(az_deg)
             el = math.radians(el_deg)
             # 0 deg sits on -Y looking toward +Y (standard Blender front view).
-            cam_obj.location = center + Vector((
+            cam_obj.location = view_center + Vector((
                 math.sin(az) * math.cos(el),
                 -math.cos(az) * math.cos(el),
                 math.sin(el),
-            )) * fit_dist
-            _point_at(cam_obj, center)
+            )) * view_fit
+            _point_at(cam_obj, view_center)
             out_file = out_dir / f"{view_name}.png"
             review_scene.render.filepath = str(out_file)
             bpy.ops.render.render(write_still=True, scene=review_scene.name)
-            rendered.append(str(out_file))
+            if view_name == CLOSEUP_NAME:
+                closeup_file = out_file
+            else:
+                rendered.append(str(out_file))
     finally:
         for light, was_hidden in hidden_lights:
             light.hide_render = was_hidden
@@ -493,17 +742,34 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
         if neutral_world is not None and neutral_world.users == 0:
             bpy.data.worlds.remove(neutral_world)
 
-    return rendered
+    if reference is None:
+        return rendered
+
+    front_file = out_dir / "front.png"
+    compare_path, overlay_path = build_reference_comparisons(reference, out_dir, front_file, closeup_file)
+    return rendered, {
+        "reference": str(reference),
+        "closeup_front": str(closeup_file),
+        "compare_ref": str(compare_path),
+        "overlay_front": str(overlay_path),
+    }
 
 
 def main():
     args = parse_args()
     _guard_report_path(args.report)
+    reference = _check_reference(args)
+    _check_output_collisions(args, reference)
     report = validate_collection(args.collection)
     if args.render_dir:
-        report["renders"] = render_turnarounds(
-            report, args.render_dir, args.gray_override, args.size, args.samples, args.collection
+        result = render_turnarounds(
+            report, args.render_dir, args.gray_override, args.size, args.samples, args.collection, reference
         )
+        if reference is None:
+            report["renders"] = result
+        else:
+            report["renders"], comparison = result
+            report.update(comparison)
         report["gray_override"] = bool(args.gray_override)
     if args.report:
         report_path = Path(args.report).expanduser().resolve()
