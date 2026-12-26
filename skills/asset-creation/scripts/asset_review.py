@@ -429,6 +429,10 @@ def _load_rgba(path):
             raise ValueError(f"Could not read image (unsupported or unreadable image file): {path}")
         buf = np.empty(len(img.pixels), dtype=np.float32)
         img.pixels.foreach_get(buf)
+        # 8-bit images return their stored display values, but float buffers (16-bit PNG,
+        # TIFF, EXR) return scene-linear values. Encode those to sRGB so the reference
+        # keeps its normal brightness in the comparison images.
+        linear = bool(img.is_float) and img.colorspace_settings.name != "Non-Color"
     finally:
         bpy.data.images.remove(img)
     if buf.size != width * height * channels:
@@ -443,7 +447,14 @@ def _load_rgba(path):
         rgba[..., :3] = data[..., :1]
         if channels == 2:
             rgba[..., 3] = data[..., 1]
+    if linear:
+        rgba[..., :3] = _linear_to_srgb(rgba[..., :3])
     return np.clip(rgba, 0.0, 1.0)
+
+
+def _linear_to_srgb(values):
+    values = np.clip(values, 0.0, 1.0)
+    return np.where(values <= 0.0031308, values * 12.92, 1.055 * np.power(values, 1.0 / 2.4) - 0.055)
 
 
 def _save_rgba(path, rgba):
