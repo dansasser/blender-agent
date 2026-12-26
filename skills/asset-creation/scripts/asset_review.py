@@ -374,6 +374,16 @@ def _same_path(a, b):
     return os.path.normcase(str(a)) == os.path.normcase(str(b))
 
 
+def _collides(a, b):
+    """True when two resolved paths name the same file, including through hard links."""
+    if _same_path(a, b):
+        return True
+    try:
+        return a.exists() and b.exists() and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _check_reference(args):
     """Validate --reference and return its resolved path, or None when not requested."""
     if not args.reference:
@@ -393,10 +403,13 @@ def _check_reference(args):
     outputs += [out_dir / f"{name}.png" for name in (CLOSEUP_NAME, COMPARE_NAME, OVERLAY_NAME)]
     if args.report:
         outputs.append(Path(args.report).expanduser().resolve())
+    blend = Path(bpy.data.filepath).expanduser().resolve() if bpy.data.filepath else None
     for out in outputs:
-        if _same_path(out, ref):
+        # Resolve each output itself so a symlinked output file cannot slip past the check.
+        target = out.resolve()
+        if _collides(target, ref):
             raise ValueError(f"Output {out} would overwrite the --reference image; choose another folder or name")
-        if bpy.data.filepath and _same_path(out, Path(bpy.data.filepath).expanduser().resolve()):
+        if blend is not None and _collides(target, blend):
             raise ValueError(f"Output {out} would overwrite the open .blend file")
     # Decode once up front so an unreadable reference fails before any render is written.
     _load_rgba(ref)
