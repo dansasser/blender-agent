@@ -21,7 +21,7 @@ Draft review clips and rolled-up blocks are **visual-only (no sound yet)** by de
 6. **Roll up two 30s blocks into a 60s block.** Once **30s Block 1** and **30s Block 2** are approved, stitch them into a **60s Block** and review the middle seam and flow for approval. Continue rolling up approved blocks the same way until the full visual cut is locked.
 7. **Add sound and lock full-size renders last.** Only after the visual blocks are approved, add sound (if not already mixed in, e.g. with LoopCraft/SoundCraft or the project's chosen audio tool) and run full-resolution renders in the background. Locked clips reopen only when the director says so.
 
-Read [framing and words on screen](references/framing.md) before setting cameras or lettering.
+Read [framing and words on screen](references/framing.md) before setting cameras or lettering. To measure safe areas, clipping and underfill across the frames of a shot, see [Measure framing across the shot](references/framing.md#measure-framing-across-the-shot).
 
 ## The commands
 

@@ -145,6 +145,8 @@ LICENSE            MIT License
 
 The motion measurements include code from another project, with its [license](skills/animation-quality-control/scripts/upstream/LICENSE) and [notice](skills/animation-quality-control/scripts/upstream/NOTICE.md). [Editable Motion Paths](https://github.com/J4m1ns/Editable-Motion-Paths) is an optional extension by its own author and is not included.
 
+The mesh-health check [qa_check.py](skills/asset-creation/scripts/qa_check.py) and the camera framing check [camera_frame.py](skills/clip-production/scripts/camera_frame.py) are adapted from [blender-skills](https://github.com/EL4CTEO/blender-skills) by EL4CTEO (MIT License, Copyright (c) 2026 EL4CTEO). They are standalone versions with the shared helpers they use included in each file. The upstream license text is kept in [blender-skills-LICENSE](skills/asset-creation/scripts/blender-skills-LICENSE).
+
 ## About the author
 
 Blender Agent was created by [Daniel T. Sasser II](https://github.com/dansasser) for [Gorombo](https://gorombo.com/). [Gorombo](https://gorombo.com/) is a local Oklahoma company that develops AI software and provides AI consulting and phone answering services for local businesses.

@@ -13,6 +13,21 @@ People use camera terms differently. When one director said "pan out," they mean
 - Follow with focus when the subject changes. In one shot the camera panned from a silent phone to the mechanic and the focus went with it.
 - Let the light explain itself. A phone screen should light the face looking at it.
 
+## Measure framing across the shot
+
+[camera_frame.py](../scripts/camera_frame.py) checks an existing camera against the subjects across sampled frames. It projects the subjects' evaluated bounds (or their mesh vertices with `--vertices`) and reports, frame by frame, anything that leaves the safe area, goes behind the camera or crosses the near or far clip plane. It also reports how much of the safe area the subjects fill, and `--min-fill` fails a shot where they are too small (underfill).
+
+```text
+blender -b shot_v003.blend --python skills/clip-production/scripts/camera_frame.py -- --objects Hero Phone --frames 1-240:4
+blender -b shot_v003.blend --python skills/clip-production/scripts/camera_frame.py -- --objects Hero --frames 1-240:4 --safe 0.06 0.18 0.86 0.94 --min-fill 0.5
+```
+
+- `--safe` takes left, bottom, right and top as fractions of the frame (default `0.05 0.05 0.95 0.95`). For vertical video, make the bottom and right margins larger, as in the second example, so faces, hands and lettering stay clear of the app buttons.
+- `--frames` accepts single frames and ranges with a stride, such as `1,12,24` or `1-240:4`; the end of a range is always sampled. Without it, only the current frame is checked.
+- `--create NAME` fits a new static camera that keeps the subjects inside the safe area across all sampled frames, from `--azimuth`, `--elevation` and `--lens`. Add `--activate` to make it the render camera, and `--save framed.blend` to write the result to a new file.
+- It prints one JSON object with `"pass"`, `"fill"`, `"bounds"` and the failing frames under `"failures"`. The exit status is 0 whenever the check ran, even when `"pass"` is false. Add `--require-pass` to exit with status 1 when `"pass"` is false.
+- Bounds are boxes unless `--vertices` is used, so a passing result is a geometry check, not a judgment of composition. Still watch the draft.
+
 ## Words
 
 - Check the **widest** word on the **last** frame of the hold, and on every frame it moves.
