@@ -398,22 +398,37 @@ def _check_reference(args):
         raise ValueError(f"--reference file not found: {args.reference}")
     if not ref.is_file():
         raise ValueError(f"--reference must be an image file, not a folder: {args.reference}")
-    out_dir = Path(args.render_dir).expanduser().resolve()
-    outputs = [out_dir / f"{name}.png" for name, _, _ in RENDER_VIEWS]
-    outputs += [out_dir / f"{name}.png" for name in (CLOSEUP_NAME, COMPARE_NAME, OVERLAY_NAME)]
-    if args.report:
-        outputs.append(Path(args.report).expanduser().resolve())
-    blend = Path(bpy.data.filepath).expanduser().resolve() if bpy.data.filepath else None
-    for out in outputs:
-        # Resolve each output itself so a symlinked output file cannot slip past the check.
-        target = out.resolve()
-        if _collides(target, ref):
-            raise ValueError(f"Output {out} would overwrite the --reference image; choose another folder or name")
-        if blend is not None and _collides(target, blend):
-            raise ValueError(f"Output {out} would overwrite the open .blend file")
     # Decode once up front so an unreadable reference fails before any render is written.
     _load_rgba(ref)
     return ref
+
+
+def _planned_images(args):
+    if not args.render_dir:
+        return []
+    out_dir = Path(args.render_dir).expanduser().resolve()
+    names = [name for name, _, _ in RENDER_VIEWS]
+    if args.reference:
+        names += [CLOSEUP_NAME, COMPARE_NAME, OVERLAY_NAME]
+    return [out_dir / f"{name}.png" for name in names]
+
+
+def _check_output_collisions(args, ref):
+    '''Reject outputs that would overwrite the open .blend, the reference, or another output.'''
+    blend = Path(bpy.data.filepath).expanduser().resolve() if bpy.data.filepath else None
+    images = _planned_images(args)
+    report = Path(args.report).expanduser().resolve() if args.report else None
+    for out in images + ([report] if report is not None else []):
+        # Resolve each output itself so a symlinked output file cannot slip past the check.
+        target = out.resolve()
+        if blend is not None and _collides(target, blend):
+            raise ValueError(f"Output {out} would overwrite the open .blend file")
+        if ref is not None and _collides(target, ref):
+            raise ValueError(f"Output {out} would overwrite the --reference image; choose another folder or name")
+    if report is not None:
+        for image in images:
+            if _collides(report.resolve(), image.resolve()):
+                raise ValueError(f"--report {report} would overwrite the rendered image {image}; choose another report path")
 
 
 def _load_rgba(path):
@@ -433,6 +448,7 @@ def _load_rgba(path):
         # TIFF, EXR) return scene-linear values. Encode those to sRGB so the reference
         # keeps its normal brightness in the comparison images.
         linear = bool(img.is_float) and img.colorspace_settings.name != "Non-Color"
+        premultiplied = img.alpha_mode == "PREMUL"
     finally:
         bpy.data.images.remove(img)
     if buf.size != width * height * channels:
@@ -447,6 +463,9 @@ def _load_rgba(path):
         rgba[..., :3] = data[..., :1]
         if channels == 2:
             rgba[..., 3] = data[..., 1]
+    if premultiplied:
+        alpha = rgba[..., 3:4]
+        rgba[..., :3] = np.where(alpha > 1e-6, rgba[..., :3] / np.maximum(alpha, 1e-6), 0.0)
     if linear:
         rgba[..., :3] = _linear_to_srgb(rgba[..., :3])
     return np.clip(rgba, 0.0, 1.0)
@@ -485,9 +504,18 @@ def _resize_bilinear(src, out_h, out_w):
     x1 = np.minimum(x0 + 1, in_w - 1)
     wy = (ys - y0).astype(np.float32)[:, None, None]
     wx = (xs - x0).astype(np.float32)[None, :, None]
-    top = src[y0][:, x0] * (1.0 - wx) + src[y0][:, x1] * wx
-    bottom = src[y1][:, x0] * (1.0 - wx) + src[y1][:, x1] * wx
-    return (top * (1.0 - wy) + bottom * wy).astype(np.float32)
+    work = src
+    if src.shape[2] == 4:
+        # Interpolate premultiplied color so transparent pixels do not bleed dark fringes.
+        work = src.copy()
+        work[..., :3] *= work[..., 3:4]
+    top = work[y0][:, x0] * (1.0 - wx) + work[y0][:, x1] * wx
+    bottom = work[y1][:, x0] * (1.0 - wx) + work[y1][:, x1] * wx
+    out = (top * (1.0 - wy) + bottom * wy).astype(np.float32)
+    if src.shape[2] == 4:
+        alpha = out[..., 3:4]
+        out[..., :3] = np.where(alpha > 1e-6, out[..., :3] / np.maximum(alpha, 1e-6), 0.0)
+    return out
 
 
 def _fit_size(src_h, src_w, box_h, box_w):
@@ -668,8 +696,10 @@ def render_turnarounds(report, render_dir, gray_override, size_spec, samples, co
             # Front close-up of the upper part of the asset (face, head, upper body or focal area).
             upper_h = max(float(size.z) * CLOSEUP_FRACTION, 1e-4)
             close_center = Vector((center.x, center.y, bounds["max"][2] - upper_h * 0.5))
-            close_radius = max(Vector((size.x, size.y, upper_h)).length * 0.5, 0.05)
-            close_fit = max(close_radius / max(math.sin(half_fov), 0.15) * 1.25, 0.6)
+            # Frame the upper band by its height (plus the front-to-back depth) so wide or
+            # elongated assets still get a real close-up; the sides may crop horizontally.
+            close_half = max(upper_h, float(size.y)) * 0.5
+            close_fit = max(close_half / max(math.tan(half_v), 0.05) * 1.25, 0.3)
             views.append((CLOSEUP_NAME, FRONT_VIEW[1], FRONT_VIEW[2], close_center, close_fit))
 
         for view_name, az_deg, el_deg, view_center, view_fit in views:
@@ -729,6 +759,7 @@ def main():
     args = parse_args()
     _guard_report_path(args.report)
     reference = _check_reference(args)
+    _check_output_collisions(args, reference)
     report = validate_collection(args.collection)
     if args.render_dir:
         result = render_turnarounds(
