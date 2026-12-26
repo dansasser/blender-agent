@@ -51,6 +51,11 @@ Build the overall silhouette and proportions using a **neutral gray clay review 
 - Shape each part as a clean continuous form with real modeling tools (`Mirror`, `Subdivision Surface`, extrude, loop cuts, inset, bevel, bridging, curves or sculpt/remesh). Do not leave overlapping stacks of raw primitive spheres and cylinders.
 - Save a new numbered version (e.g. `<asset>_v001.blend`).
 - Render **front, side, 3/4 and back** neutral gray inspection stills and report real-world dimensions.
+- **Mandatory side-by-side reference check before Gate 2.** When working from reference images or a design brief, compare the reference directly against the neutral gray clay **front** view, **3/4** view and a **close-up crop of the face or key focal area**, not just full-body turnaround thumbnails. Write down every concrete silhouette and proportion mismatch before presenting Gate 2:
+  - For characters and creatures: head-to-torso ratio, chin/jaw/muzzle depth, eye sockets and 3D eye shape, ear shape/width/tips, collar/hood/clothing wrap around the neck and torso, and belly/limb volume.
+  - For props and other hero assets: primary silhouette, major part proportions and focal detail readability in gray clay.
+- **Visual critique-and-rebuild pass before showing Gate 2.** Never rubber-stamp pass 1 on hero or character assets. Run at least one dedicated visual critique-and-rebuild pass that fixes the listed mismatches, and repeat it until major silhouette and proportion discrepancies are resolved before showing Gate 2 to the director. Stay lean on simple props where pass 1 already matches cleanly. See [Gate 2 visual self-critique](references/staged-workflow.md#gate-2-visual-self-critique).
+- A clean [asset_review.py](scripts/asset_review.py) report only validates scale, grounding, origins and collection structure. It never validates likeness, anatomy or silhouette fidelity.
 - **STOP.** Wait for the director's explicit approval of the primary form before adding secondary detail or materials.
 
 ### Gate 3 · Secondary form and hair/fur blockout

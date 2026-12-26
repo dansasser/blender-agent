@@ -25,6 +25,30 @@ Render all four standard angles at every form gate:
 
 Frame each view from the evaluated world bounding box of the asset collection with ~12–15% margin so nothing crops.
 
+## Gate 2 visual self-critique
+
+Gate 2 is approved on how the gray form looks next to the reference, not on a script report. Before presenting Gate 2, critique the model yourself and fix what does not match.
+
+### Side-by-side reference check (required)
+
+When working from reference images or a design brief, place the reference directly beside the neutral gray clay **front** view, the **3/4** view and a **close-up crop of the face or key focal area**. Full-body turnaround thumbnails are too small to reveal proportion errors in the face and focal details. Write down every concrete silhouette and proportion mismatch before presenting Gate 2:
+
+- **Characters and creatures:** head-to-torso ratio, chin/jaw/muzzle depth, eye sockets and 3D eye shape, ear shape/width/tips, collar/hood/clothing wrap around the neck and torso, and belly/limb volume.
+- **Props and other hero assets:** primary silhouette, major part proportions and focal detail readability in gray clay.
+
+Because Gate 2 parts are separate clay pieces (see [Modeling quality baseline](#modeling-quality-baseline)), revise only the part that is wrong, such as the head, an ear or a garment, without rebuilding the rest of the asset.
+
+### Critique-and-rebuild pass
+
+- Never rubber-stamp pass 1 on hero or character assets.
+- Run at least one dedicated visual critique-and-rebuild pass that addresses every mismatch on the written list, saving each pass as a new numbered version.
+- Repeat the side-by-side check and rebuild until major silhouette and proportion discrepancies are resolved, then show Gate 2 to the director together with the reference comparison.
+- Stay lean on simple props: if pass 1 already matches the reference cleanly, do not force extra rebuilds.
+
+### What the review script does not check
+
+A clean report from [asset_review.py](../scripts/asset_review.py) only validates scale, grounding, origins and collection structure. It never validates likeness, anatomy or silhouette fidelity, so a passing report is never a reason to skip the visual critique.
+
 ## Modeling quality baseline
 
 **Articulation-ready clay breakdown (Gate 2 default):**
