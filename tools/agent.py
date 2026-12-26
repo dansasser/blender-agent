@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import shutil
+import stat
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,15 @@ def digest(path):
 
 def _is_link(path):
     """True for a symbolic link or, on Windows, a directory junction."""
-    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+    if path.is_symlink():
+        return True
+    # Directory junctions are Windows reparse points. Path.is_junction() exists only on
+    # Python 3.12 and newer, and this package supports Python 3.11, so read the reparse tag.
+    try:
+        tag = getattr(path.lstat(), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 
 
 def _is_allowed_skills_link(path, root):
