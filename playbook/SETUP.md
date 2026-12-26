@@ -107,6 +107,30 @@ You can also install it from the Plugins Directory in the ChatGPT desktop app, o
 
 OpenCode needs no plugin. It finds skills on its own in `.agents/skills`, `.claude/skills` and `.opencode/skills`.
 
+**Link the skills from a clone.** If you use Codex or OpenCode and work directly inside a cloned copy of this repository, you can link the repository’s own [skills](../skills) folder at `.agents/skills` instead of copying the skills. Run these commands from the repository root.
+
+Windows, in PowerShell (a junction does not need administrator rights):
+
+```powershell
+New-Item -ItemType Directory -Force .agents
+New-Item -ItemType Junction -Path .agents\skills -Target skills
+```
+
+Windows, in Command Prompt:
+
+```bat
+mkdir .agents
+cmd /c mklink /J .agents\skills skills
+```
+
+macOS or Linux:
+
+```sh
+mkdir -p .agents && ln -s ../skills .agents/skills
+```
+
+Then run `python -B tools/agent.py`. The checker accepts `.agents/skills` only when it is a symbolic link or junction that points to this repository’s own [skills](../skills) folder. It still rejects every other link and any link that points somewhere else. The repository’s [.gitignore](../.gitignore) keeps this link out of `git status`.
+
 A plugin gives your agent the skills. It does not connect Blender, so continue with step 4.
 
 ## 4 · Start the Blender side
