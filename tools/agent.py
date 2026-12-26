@@ -26,19 +26,60 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _is_link(path):
+    """True for a symbolic link or, on Windows, a directory junction."""
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def _is_allowed_skills_link(path, root):
+    """True only for .agents/skills linked to this package's own real skills folder."""
+    if path.relative_to(root).parts != (".agents", "skills"):
+        return False
+    parent = root / ".agents"
+    skills = root / "skills"
+    if _is_link(parent) or not parent.is_dir():
+        return False
+    if _is_link(skills) or not skills.is_dir():
+        return False
+    try:
+        return path.resolve(strict=True) == skills.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return False
+
+
 def verify(root=ROOT):
     root = root.resolve(strict=True)
     meta = json.loads(resource(root, "manifest.json").read_text(encoding="utf8"))
     listed = meta["files"]
     found = set()
-    for path in root.rglob("*"):
-        # A git clone keeps its repository data in a top-level .git folder. It is not part of the package.
-        if path.relative_to(root).parts[0] == ".git":
-            continue
-        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
-            raise ValueError(f"Linked resource: {path.name}")
-        if path.is_file() and path != root / "manifest.json":
-            found.add(path.relative_to(root).as_posix())
+    # os.walk does not follow symbolic links, but on Windows it can descend into
+    # directory junctions, so linked directories are checked and pruned here.
+    for folder, dirnames, filenames in os.walk(root, followlinks=False):
+        folder = Path(folder)
+        kept = []
+        for name in dirnames:
+            path = folder / name
+            rel = path.relative_to(root)
+            # A git clone keeps its repository data in a top-level .git folder. It is not part of the package.
+            if rel.parts[0] == ".git":
+                continue
+            if _is_link(path):
+                if not _is_allowed_skills_link(path, root):
+                    raise ValueError(f"Linked resource: {rel.as_posix()}")
+                continue  # The validated .agents/skills link repeats skills; do not descend into it.
+            kept.append(name)
+        dirnames[:] = kept
+        for name in filenames:
+            path = folder / name
+            rel = path.relative_to(root)
+            if rel.parts[0] == ".git":
+                continue
+            if _is_link(path):
+                if not _is_allowed_skills_link(path, root):
+                    raise ValueError(f"Linked resource: {rel.as_posix()}")
+                continue
+            if path.is_file() and path != root / "manifest.json":
+                found.add(rel.as_posix())
     if found != set(listed):
         raise ValueError(f"Unexpected or missing files: {sorted(found ^ set(listed))}")
     for name, wanted in listed.items():
