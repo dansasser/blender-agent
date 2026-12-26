@@ -86,7 +86,8 @@ Step up the approved hair/fur blockout (and fine surface detail) to the exact le
 4. Remove or keep out stray studio lights, cameras and test helpers from the asset collection.
 5. Run [asset_review.py](scripts/asset_review.py) to confirm scale, bounds, origin and clean collection structure.
 6. Save a versioned master `.blend` (never overwrite previously approved versions), deliver inspection stills and export GLB/FBX **only if requested**.
-7. Record the approved version, relative path, dimensions, export status and known limits in the project's `PROJECT.md`.
+7. Optional mesh-health check before packaging or export: run [qa_check.py](scripts/qa_check.py) on the asset's meshes (see [Mesh-health check](references/staged-workflow.md#mesh-health-check-optional)).
+8. Record the approved version, relative path, dimensions, export status and known limits in the project's `PROJECT.md`.
 
 ## Rigging handoff
 

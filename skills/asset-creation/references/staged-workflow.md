@@ -98,3 +98,17 @@ Choose the grooming method to match the **final delivery target** before leaving
   - Props and products: functional resting surface on `Z = 0` or the exact grip/mount pivot, facing `-Y` where directional.
 - **Cleanliness:** no studio review lights, turnaround cameras, reference empties or unused test meshes inside the exported/linkable asset collection.
 - **Versioning:** save every approved gate as its own numbered `.blend` (for example `asset_v001.blend`, `asset_v002.blend`). Never overwrite an approved version.
+
+## Mesh-health check (optional)
+
+At Gate 6, or before an export, [qa_check.py](../scripts/qa_check.py) can check the mesh and material health of one asset. It looks for z-fighting, detached or floating parts, inward or inconsistent normals, non-manifold and degenerate geometry, duplicate vertices, unapplied or negative scale, UV problems, unweighted vertices on rigged meshes, and material problems such as empty slots or missing texture files.
+
+```text
+blender -b asset_v006.blend --python skills/asset-creation/scripts/qa_check.py -- --objects Head Body --profile render
+```
+
+- Keep the default `--profile render` for Blender-native assets. It treats missing UVs as a warning and skips open boundaries, so clay and lookdev assets are not failed for things they do not need yet. Faces with no material assigned are still an error in every profile, so give clay parts the gray review material first. Use `--profile game` only when the asset is going to a real-time engine that needs UVs and applied scale. `print` and `roblox` are also available.
+- Pass the mesh objects of **one** asset with `--objects`. Without names it checks the selected meshes, or all visible meshes if nothing is selected, and a floor, set piece or review helper in that set can be reported as a detached part.
+- Characters built as separate clay parts are checked together. Parts that touch or overlap within the contact tolerance pass; a part that does not touch the rest is reported as floating, and a part fully enclosed inside another (such as an eye inside a head) is only a warning.
+- It prints one JSON object. `"pass": false` means it found errors, listed under `"errors"`; `"warnings"` lists lesser issues. The exit status is 0 whenever the check ran, even when `"pass"` is false. Add `--require-pass` to exit with status 1 when `"pass"` is false. Execution errors print `"ok": false` and exit 1.
+- It checks mesh and material health only. It does **not** check visual likeness, anatomy, silhouette or style, and a passing result never replaces the director's review or the [asset_review.py](../scripts/asset_review.py) structure checks.
