@@ -33,6 +33,22 @@ Gate 2 is approved on how the gray form looks next to the reference, not on a sc
 
 When working from reference images or a design brief, place the reference directly beside the neutral gray clay **front** view, the **3/4** view and a **close-up crop of the face or key focal area**. Full-body turnaround thumbnails are too small to reveal proportion errors in the face and focal details. Write down every concrete silhouette and proportion mismatch before presenting Gate 2:
 
+Whenever a reference image exists, generate this comparison with [asset_review.py](../scripts/asset_review.py) before presenting Gate 2. Pass `--reference <image_path>` together with `--render-dir <folder>` (and `--gray-override` for the neutral clay look):
+
+```text
+blender --background <asset>_v001.blend --python <skill>/scripts/asset_review.py -- \
+  --collection <AssetCollection> --render-dir renders/<asset>_v001_gray --gray-override \
+  --reference references/<asset>_reference.png --report renders/<asset>_v001_gray/report.json
+```
+
+Besides the four turnaround stills, the script writes three images into the render folder:
+
+- `closeup_front.png`: a front close-up framing the upper part of the asset (face, head, upper body or key focal area).
+- `compare_ref.png`: a side-by-side sheet of the reference, the front view and the front close-up, scaled without stretching.
+- `overlay_front.png`: the reference fitted over the front view at partial opacity, so silhouette and proportion drift stands out.
+
+Inspect `compare_ref.png`, `overlay_front.png` and `closeup_front.png` together with the front, 3/4 and back views, and use them for the written mismatch list. `--reference` needs `--render-dir`; without it the script stops with an error. The comparison images are inspection aids only: they do not score likeness, so judge the match yourself.
+
 - **Characters and creatures:** head-to-torso ratio, chin/jaw/muzzle depth, eye sockets and 3D eye shape, ear shape/width/tips, collar/hood/clothing wrap around the neck and torso, and belly/limb volume.
 - **Props and other hero assets:** primary silhouette, major part proportions and focal detail readability in gray clay.
 
