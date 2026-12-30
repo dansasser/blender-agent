@@ -129,7 +129,7 @@
     "skills/stage-setup/agents/openai.yaml": "3c5d2f14e7bdddf9e0dd210735516fe4b5c025f5a397bfacbe67c38b4f58f935",
     "skills/stage-setup/references/revisions.md": "136216a16809ec5f57d4e82d5c389f37a90e2bb3cf0ae676f59a1035c82b5b26",
     "skills/stage-setup/references/techniques.md": "a6e354f0f8d85bd8eccb1d7116559f0cc0df296dbf0f3265df525ca56e7852e5",
-    "skills/stage-setup/scripts/place_asset.py": "1e97bca9f2af0c6d2ec15f645cff75e98bce78df5119be457a8c4e9d2251aa91",
+    "skills/stage-setup/scripts/place_asset.py": "ee34614bf5ea1e7f1ee2d4c1d5e91e756890f51d277b265c59a6bc3289427383",
     "skills/stage-setup/scripts/revision.py": "f716b646c0436d82d7e433db8ac2c7330e5afb4bbecad2cfe9702518bc80cb51",
     "skills/stage-setup/scripts/stage_tools.py": "5b7110137f7372514966e779211c01cee4cb9cb70eb3f6f681f039edc3977ae8",
     "skills/voice-production/SKILL.md": "5c1235bc4a06fd49d279bbfa401317b0bb20e0655e67cd70d1aac49b519cf05c",

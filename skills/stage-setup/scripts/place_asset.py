@@ -116,8 +116,23 @@ def place_asset(
     scene_guard = ownership.registry_lock(scene_path)
     scene_guard.__enter__()
     try:
+        if bpy.data.is_dirty:
+            raise RuntimeError(
+                f"Cannot place an asset into {scene_path}: the open scene has unsaved changes. "
+                "Save or discard those changes in Blender before placing assets. "
+                "Nothing was reloaded or saved."
+            )
+        before_bytes = None
+        if scene_path.exists():
+            # Another process may have saved this scene while this one waited for the lock.
+            result = bpy.ops.wm.open_mainfile(filepath=str(scene_path))
+            if result != {"FINISHED"} or not bpy.data.filepath or Path(bpy.data.filepath).resolve() != scene_path:
+                raise RuntimeError(f"Could not reload the latest saved scene: {scene_path}")
+            scene_path = Path(bpy.data.filepath).resolve()
+            before_bytes = scene_path.read_bytes()
         return _place_asset_body(
             scene_path=scene_path,
+            before_bytes=before_bytes,
             registry_path=registry_path,
             asset_id=asset_id,
             override=override,
@@ -136,6 +151,7 @@ def place_asset(
 def _place_asset_body(
     *,
     scene_path,
+    before_bytes,
     registry_path,
     asset_id,
     override,
@@ -260,11 +276,23 @@ def _place_asset_body(
                 bpy.context.scene.collection.children.link(linked_col)
             placed_names.append(linked_col.name)
 
-    original_bytes = scene_path.read_bytes()
+    if before_bytes is None:
+        raise FileNotFoundError(f"Target scene does not exist: {scene_path}")
+    original_bytes = before_bytes
     report = ownership.validate_open_scene(registry_path=reg_file, scene_role=scene_role)
     if not report["pass"]:
         raise RuntimeError("Placement failed ownership validation:\n" + json.dumps(report["failures"], indent=2))
-    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path))
+    # Detect writes from tools that do not take the placement lock.
+    if not scene_path.is_file() or scene_path.read_bytes() != original_bytes:
+        raise RuntimeError(
+            f"Scene {scene_path} changed on disk during placement. Reopen it and retry; nothing was saved."
+        )
+    saved = bpy.ops.wm.save_as_mainfile(filepath=str(scene_path))
+    if saved != {"FINISHED"}:
+        # The save itself may have replaced part of the file.
+        if not scene_path.is_file() or scene_path.read_bytes() != original_bytes:
+            scene_path.write_bytes(original_bytes)
+        raise RuntimeError(f"Could not save placement to {scene_path}")
 
     # Register scene dependency in production-registry.json
     scene_rel = ownership._rel_posix(scene_path, project_root)
