@@ -313,22 +313,25 @@ def _audit_object_materials(obj, omode, mat_name_to_asset, failures, scene_file,
                 repair_required=f"Reassign a linked approved material on '{obj.name}' instead of local material '{mat.name}'.",
             )
             continue
-        if mat_owners:
-            # Local object in a set/asset may own its own materials. Flag only when the
-            # local material name matches a registered material master owned elsewhere.
-            if scene_role == "asset" and asset_id and any(aid == asset_id for aid, _ in mat_owners):
+        # Independent assets may use the same names for their own local materials.
+        # Only dedicated material masters require matching local materials to be linked.
+        material_masters = [
+            (aid, info) for aid, info in mat_owners
+            if info.get("category") == "materials"
+        ]
+        if material_masters:
+            if scene_role == "asset" and asset_id and any(aid == asset_id for aid, _ in material_masters):
                 continue
-            maid, mainfo = mat_owners[0]
-            if mainfo.get("category") == "materials" or maid in assets:
-                _add_failure(
-                    failures,
-                    failing_object=f"{obj.name} (material={mat.name})",
-                    datablock_type="MATERIAL",
-                    expected_source=mainfo.get("active_library_path", ""),
-                    observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
-                    rule_violated="LOCALIZED_MATERIAL",
-                    repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
-                )
+            maid, mainfo = material_masters[0]
+            _add_failure(
+                failures,
+                failing_object=f"{obj.name} (material={mat.name})",
+                datablock_type="MATERIAL",
+                expected_source=mainfo.get("active_library_path", ""),
+                observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                rule_violated="LOCALIZED_MATERIAL",
+                repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
+            )
 
 
 def validate_open_scene(

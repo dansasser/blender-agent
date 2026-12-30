@@ -51,6 +51,8 @@ if str(TOOLS_DIR) not in sys.path:
 
 import ownership  # noqa: E402
 
+_MATERIAL_SCENE_KEY = "blenderbot_linked_materials"
+
 
 def parse_args() -> argparse.Namespace:
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -61,6 +63,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--instance-name", help="Optional name for a linked collection instance empty (non-override)")
     parser.add_argument("--location", nargs=3, type=float, metavar=("X", "Y", "Z"), help="Optional placement location")
     parser.add_argument("--rotation", nargs=3, type=float, metavar=("RX", "RY", "RZ"), help="Optional Euler XYZ rotation in degrees")
+    parser.add_argument("--target-object", help="Local object to receive a linked material master (materials category only)")
+    parser.add_argument("--material-slot", type=int, help="Zero-based material slot on --target-object to replace (default: append a slot)")
     parser.add_argument("--scene-role", choices=("stage", "set"), default="stage")
     parser.add_argument("--verify-reload", action="store_true", help="Reopen saved scene in a fresh Blender process to verify ownership")
     return parser.parse_args(argv)
@@ -96,6 +100,8 @@ def place_asset(
     rotation_deg: tuple[float, float, float] | None = None,
     scene_role: str = "stage",
     verify_reload: bool = False,
+    target_object: str | None = None,
+    material_slot: int | None = None,
 ) -> dict:
     if not bpy.data.filepath:
         raise RuntimeError("Save the target .blend file before calling place_asset.py so relative '//' links can be resolved.")
@@ -129,41 +135,90 @@ def place_asset(
     if not rel_lib.startswith("//"):
         raise RuntimeError(f"Could not compute relative '//' path from {scene_path} to {active_abs}: got {rel_lib}")
 
-    with bpy.data.libraries.load(rel_lib, link=True, relative=True) as (data_from, data_to):
-        if col_name not in data_from.collections:
-            raise ValueError(f"Collection '{col_name}' not found in {active_rel}; found {list(data_from.collections)}")
-        data_to.collections = [col_name]
+    is_material = asset_info.get("category") == "materials"
+    if is_material:
+        if override or instance_name or location is not None or rotation_deg is not None:
+            raise ValueError("--override, --instance-name, --location, and --rotation do not apply to material masters.")
+        target = None
+        if target_object is not None:
+            target = bpy.context.scene.objects.get(target_object) if bpy.context.scene else None
+            if target is None:
+                raise ValueError(f"Target object '{target_object}' not found in the current scene.")
+            if target.library is not None or target.override_library is not None:
+                raise ValueError(f"Target object '{target_object}' is linked or overridden. Assign the material in its asset master instead.")
+            if not hasattr(target.data, "materials"):
+                raise ValueError(f"Target object '{target_object}' cannot receive materials.")
+            if material_slot is not None:
+                if material_slot < 0 or material_slot >= len(target.material_slots):
+                    raise ValueError(f"Material slot {material_slot} does not exist on '{target_object}' ({len(target.material_slots)} slots).")
+            elif target.data.library is not None or target.data.override_library is not None:
+                raise ValueError(f"Target object '{target_object}' uses linked data. Specify an existing --material-slot.")
+        elif material_slot is not None:
+            raise ValueError("--material-slot requires --target-object.")
 
-    linked_col = data_to.collections[0]
-    placed_names: list[str] = []
+        with bpy.data.libraries.load(rel_lib, link=True, relative=True) as (data_from, data_to):
+            if col_name not in data_from.materials:
+                raise ValueError(f"Material '{col_name}' not found in {active_rel}; found {list(data_from.materials)}")
+            data_to.materials = [col_name]
+        linked_mat = data_to.materials[0]
+        if linked_mat is None:
+            raise ValueError(f"Could not link material '{col_name}' from {active_rel}.")
 
-    if override:
-        # Link temporarily to scene root if needed, then build minimal Library Override hierarchy
-        if linked_col.name not in bpy.context.scene.collection.children:
-            bpy.context.scene.collection.children.link(linked_col)
-        ov_col = linked_col.override_hierarchy_create(
-            bpy.context.scene,
-            bpy.context.view_layer,
-            do_fully_editable=False,
-        )
-        # Ensure the raw linked collection is not double-linked alongside the overridden hierarchy
-        if linked_col.name in bpy.context.scene.collection.children and linked_col != ov_col:
-            bpy.context.scene.collection.children.unlink(linked_col)
-        members = set(ov_col.all_objects)
-        roots = [o for o in ov_col.all_objects if o.parent is None or o.parent not in members]
-        _offset_roots(roots, location, rotation_deg)
-        placed_names.extend(root.name for root in roots)
-    elif instance_name or location is not None or rotation_deg is not None:
-        inst = bpy.data.objects.new(instance_name or f"{col_name}_Instance", None)
-        inst.instance_type = "COLLECTION"
-        inst.instance_collection = linked_col
-        bpy.context.scene.collection.objects.link(inst)
-        _apply_transform(inst, location, rotation_deg)
-        placed_names.append(inst.name)
+        # Keep an unassigned linked material alive when the scene is saved and reopened.
+        scene = bpy.context.scene
+        retained = scene.get(_MATERIAL_SCENE_KEY)
+        if retained is None:
+            scene[_MATERIAL_SCENE_KEY] = {}
+            retained = scene[_MATERIAL_SCENE_KEY]
+        retained[asset_id] = linked_mat
+
+        if target is not None:
+            if material_slot is None:
+                target.data.materials.append(linked_mat)
+            else:
+                slot = target.material_slots[material_slot]
+                if slot.link == "DATA" and (target.data.library is not None or target.data.override_library is not None):
+                    slot.link = "OBJECT"
+                slot.material = linked_mat
+        placed_names = [linked_mat.name]
     else:
-        if linked_col.name not in bpy.context.scene.collection.children:
-            bpy.context.scene.collection.children.link(linked_col)
-        placed_names.append(linked_col.name)
+        if target_object is not None or material_slot is not None:
+            raise ValueError("--target-object and --material-slot apply only to material masters.")
+        with bpy.data.libraries.load(rel_lib, link=True, relative=True) as (data_from, data_to):
+            if col_name not in data_from.collections:
+                raise ValueError(f"Collection '{col_name}' not found in {active_rel}; found {list(data_from.collections)}")
+            data_to.collections = [col_name]
+
+        linked_col = data_to.collections[0]
+        placed_names = []
+
+        if override:
+            # Link temporarily to scene root if needed, then build minimal Library Override hierarchy
+            if linked_col.name not in bpy.context.scene.collection.children:
+                bpy.context.scene.collection.children.link(linked_col)
+            ov_col = linked_col.override_hierarchy_create(
+                bpy.context.scene,
+                bpy.context.view_layer,
+                do_fully_editable=False,
+            )
+            # Ensure the raw linked collection is not double-linked alongside the overridden hierarchy
+            if linked_col.name in bpy.context.scene.collection.children and linked_col != ov_col:
+                bpy.context.scene.collection.children.unlink(linked_col)
+            members = set(ov_col.all_objects)
+            roots = [o for o in ov_col.all_objects if o.parent is None or o.parent not in members]
+            _offset_roots(roots, location, rotation_deg)
+            placed_names.extend(root.name for root in roots)
+        elif instance_name or location is not None or rotation_deg is not None:
+            inst = bpy.data.objects.new(instance_name or f"{col_name}_Instance", None)
+            inst.instance_type = "COLLECTION"
+            inst.instance_collection = linked_col
+            bpy.context.scene.collection.objects.link(inst)
+            _apply_transform(inst, location, rotation_deg)
+            placed_names.append(inst.name)
+        else:
+            if linked_col.name not in bpy.context.scene.collection.children:
+                bpy.context.scene.collection.children.link(linked_col)
+            placed_names.append(linked_col.name)
 
     original_bytes = scene_path.read_bytes()
     report = ownership.validate_open_scene(registry_path=reg_file, scene_role=scene_role)
@@ -186,6 +241,11 @@ def place_asset(
     linked.add(asset_id)
     linked.update(report.get("asset_revisions", {}).keys())
     s_entry["linked_assets"] = sorted(linked)
+    if is_material:
+        s_entry.setdefault("linked_materials", {})[asset_id] = {
+            "material": col_name,
+            "library_path": active_rel,
+        }
     ownership.save_registry(reg_file, reg)
     registry_guard.__exit__(None, None, None)
 
@@ -224,7 +284,7 @@ def place_asset(
     return {
         "ok": True,
         "asset_id": asset_id,
-        "collection": col_name,
+        **({"material": col_name} if is_material else {"collection": col_name}),
         "library_path": rel_lib,
         "override": override,
         "placed": placed_names,
@@ -244,6 +304,8 @@ def main() -> int:
         rotation_deg=tuple(args.rotation) if args.rotation else None,
         scene_role=args.scene_role,
         verify_reload=args.verify_reload,
+        target_object=args.target_object,
+        material_slot=args.material_slot,
     )
     print(json.dumps(result, indent=2))
     return 0
