@@ -61,6 +61,8 @@ def camera_at(scene, frame):
 
 
 def main():
+    # Capture the caller's state before any temporary render-setting changes.
+    initially_dirty = bool(bpy.data.is_dirty)
     parser = argparse.ArgumentParser(prog="draft.py")
     parser.add_argument("folder", type=Path)
     parser.add_argument("--percent", type=int, default=50)
@@ -84,6 +86,25 @@ def main():
     if not own["pass"]:
         print(json.dumps({"ok": False, "blocked": True, "stage": "draft_render", "ownership": own}, indent=2))
         sys.exit(2)
+    # Provenance hashes the saved file, so the open scene must match a saved .blend.
+    scene_file = bpy.data.filepath
+    missing_file = not scene_file or not Path(scene_file).is_file()
+    dirty = initially_dirty or bool(bpy.data.is_dirty)
+    if missing_file or dirty:
+        reason = (
+            "The open scene has never been saved, or its saved .blend file is missing."
+            if missing_file else "The open scene has unsaved changes."
+        )
+        print(json.dumps({
+            "ok": False,
+            "blocked": True,
+            "stage": "draft_render",
+            "rule_violated": "UNSAVED_SCENE",
+            "scene": scene_file or None,
+            "error": reason + " Save the .blend before rendering so provenance matches the exact rendered scene.",
+        }, indent=2))
+        sys.exit(2)
+
     # Blender reads a bare relative render path from the drive root. Make it absolute here.
     folder = o.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
