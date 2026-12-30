@@ -74,6 +74,21 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _has_collection(children, collection) -> bool:
+    """Match a collection by datablock identity, including its library source."""
+    return any(child == collection for child in children)
+
+
+def _has_collection_or_override(children, collection) -> bool:
+    for child in children:
+        if child == collection:
+            return True
+        ov = getattr(child, "override_library", None)
+        if ov is not None and ov.reference == collection:
+            return True
+    return False
+
+
 def _apply_transform(obj, location, rotation_deg) -> None:
     if location is not None:
         obj.location = tuple(location)
@@ -250,7 +265,7 @@ def _place_asset_body(
 
         if override:
             # Link temporarily to scene root if needed, then build minimal Library Override hierarchy
-            if linked_col.name not in bpy.context.scene.collection.children:
+            if not _has_collection(bpy.context.scene.collection.children, linked_col):
                 bpy.context.scene.collection.children.link(linked_col)
             ov_col = linked_col.override_hierarchy_create(
                 bpy.context.scene,
@@ -258,7 +273,7 @@ def _place_asset_body(
                 do_fully_editable=False,
             )
             # Ensure the raw linked collection is not double-linked alongside the overridden hierarchy
-            if linked_col.name in bpy.context.scene.collection.children and linked_col != ov_col:
+            if _has_collection(bpy.context.scene.collection.children, linked_col) and linked_col != ov_col:
                 bpy.context.scene.collection.children.unlink(linked_col)
             members = set(ov_col.all_objects)
             roots = [o for o in ov_col.all_objects if o.parent is None or o.parent not in members]
@@ -272,7 +287,7 @@ def _place_asset_body(
             _apply_transform(inst, location, rotation_deg)
             placed_names.append(inst.name)
         else:
-            if linked_col.name not in bpy.context.scene.collection.children:
+            if not _has_collection_or_override(bpy.context.scene.collection.children, linked_col):
                 bpy.context.scene.collection.children.link(linked_col)
             placed_names.append(linked_col.name)
 

@@ -804,6 +804,11 @@ def main() -> int:
     shutil.rmtree(fix_dir)
     if pos1_blend.exists():
         pos1_blend.unlink()
+    # The temporary scene is removed, so remove its dependency record as well.
+    with ownership.registry_lock(reg):
+        reg_file, reg_data = ownership.load_registry(reg)
+        if reg_data.get("scenes", {}).pop(ownership._rel_posix(pos1_blend, proj), None) is not None:
+            ownership.save_registry(reg_file, reg_data)
     demo4_all_ok = all(r["pass"] for r in demo4_results)
     proof["demos"]["demo4_rejection"] = {"pass": demo4_all_ok, "cases": demo4_results}
     if not demo4_all_ok:

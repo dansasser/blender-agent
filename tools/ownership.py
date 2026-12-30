@@ -489,6 +489,110 @@ def _asset_collection_copies(col, owner_info: dict[str, Any]) -> bool:
     return all_local or mostly_matching
 
 
+_PUBLICATION_KEY = "_blenderbot_publication"
+_PUBLICATION_RE = re.compile(rb"BLENDERBOT_PUBLICATION_[0-9a-f]{32}")
+_disk_publication_cache: dict[tuple[str, str], str | None] = {}
+
+
+def _disk_publication(path: Path, sha: str) -> str | None:
+    """Read the publication marker stored in the current master file."""
+    cache_key = (_norm_key(path), sha)
+    if cache_key in _disk_publication_cache:
+        return _disk_publication_cache[cache_key]
+    raw = path.read_bytes()
+    if raw.startswith(b"\x28\xb5\x2f\xfd"):
+        import io
+        import zstandard
+        with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(raw)) as reader:
+            raw = reader.read()
+    elif raw.startswith(b"\x1f\x8b"):
+        import gzip
+        raw = gzip.decompress(raw)
+    markers = set(_PUBLICATION_RE.findall(raw))
+    marker = next(iter(markers)).decode("ascii") if len(markers) == 1 else None
+    if len(markers) > 1:
+        raise ValueError(f"Master contains multiple publication markers: {path}")
+    if len(_disk_publication_cache) > 128:
+        _disk_publication_cache.clear()
+    _disk_publication_cache[cache_key] = marker
+    return marker
+
+
+def _loaded_publications(lib) -> set[str | None]:
+    import bpy
+    found: set[str | None] = set()
+    blocks = getattr(bpy.data, "all_ids", None)
+    groups = [blocks] if blocks is not None else [
+        bpy.data.collections, bpy.data.objects, bpy.data.materials, bpy.data.meshes
+    ]
+    for group in groups:
+        for block in group:
+            source = getattr(block, "library", None)
+            if source is None or source != lib:
+                continue
+            if getattr(block, "is_embedded_data", False):
+                continue
+            try:
+                value = block.get(_PUBLICATION_KEY)
+            except (AttributeError, TypeError):
+                continue
+            if value is not None:
+                found.add(str(value))
+    return found
+
+
+def _library_tracking():
+    """Session tracking used for masters published before publication markers existed."""
+    import bpy
+    import types
+    state = sys.modules.get("_blenderbot_library_tracking")
+    if state is not None:
+        return state
+    state = types.ModuleType("_blenderbot_library_tracking")
+    state.snapshots = {}
+
+    def capture(_unused=None):
+        state.snapshots.clear()
+        for lib in bpy.data.libraries:
+            try:
+                path = Path(bpy.path.abspath(lib.filepath)).resolve()
+                if path.is_file():
+                    state.snapshots[str(lib.session_uid)] = (_norm_key(path), file_sha256(path))
+            except (OSError, ReferenceError, RuntimeError):
+                continue
+
+    state.capture = bpy.app.handlers.persistent(capture)
+    bpy.app.handlers.load_post.append(state.capture)
+    sys.modules["_blenderbot_library_tracking"] = state
+    capture()
+    return state
+
+
+def _loaded_library_problem(lib, path: Path, disk_sha: str) -> tuple[str, str] | None:
+    """Return (expected, observed) when the in-memory library differs from disk."""
+    try:
+        disk_marker = _disk_publication(path, disk_sha)
+    except Exception as exc:
+        return ("Readable master publication marker", f"Could not read master publication marker: {exc}")
+    loaded = _loaded_publications(lib)
+    if disk_marker is not None or loaded:
+        if loaded != {disk_marker}:
+            observed = ", ".join(sorted(str(x) for x in loaded)) if loaded else "no publication marker"
+            return (str(disk_marker or "no publication marker"), observed)
+        return None
+
+    state = _library_tracking()
+    key = str(lib.session_uid)
+    current = (_norm_key(path), disk_sha)
+    previous = state.snapshots.get(key)
+    if previous is None:
+        state.snapshots[key] = current
+        return None
+    if previous != current:
+        return (f"{path} (sha256={disk_sha[:12]})", f"session loaded {previous[0]} (sha256={previous[1][:12]})")
+    return None
+
+
 def validate_open_scene(
     registry_path: str | Path | None = None,
     *,
@@ -619,12 +723,25 @@ def validate_open_scene(
                         repair_required="Promote the master cleanly with promote.py or roll back to the registered approved revision.",
                     )
                 else:
-                    entry_info["approved"] = True
-                    asset_revisions[aid] = {
-                        "revision": ainfo.get("approved_revision", ""),
-                        "sha256": actual_sha,
-                        "path": ainfo.get("active_library_path", ""),
-                    }
+                    loaded_problem = _loaded_library_problem(lib, abs_fp, actual_sha)
+                    if loaded_problem is not None:
+                        expected_loaded, observed_loaded = loaded_problem
+                        _add_failure(
+                            failures,
+                            failing_object=lib.name,
+                            datablock_type="LIBRARY",
+                            expected_source=f"{ainfo['active_library_path']} (current approved revision {ainfo.get('approved_revision', '')}; {expected_loaded})",
+                            observed_source=f"stale in-memory library {raw_fp}: {observed_loaded}",
+                            rule_violated="STALE_LOADED_LIBRARY",
+                            repair_required="Do not save this stale session over the scene. Reopen the scene from disk to load the current approved masters.",
+                        )
+                    else:
+                        entry_info["approved"] = True
+                        asset_revisions[aid] = {
+                            "revision": ainfo.get("approved_revision", ""),
+                            "sha256": actual_sha,
+                            "path": ainfo.get("active_library_path", ""),
+                        }
             elif key in release_path_to_asset:
                 aid, rel_rev, ainfo = release_path_to_asset[key]
                 _add_failure(

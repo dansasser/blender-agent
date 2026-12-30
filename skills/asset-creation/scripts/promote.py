@@ -84,6 +84,7 @@ sig = {
     "objects": [],
     "meshes": [],
     "armatures": {},
+    "object_custom_properties": {},
     "shape_keys": {},
     "drivers": {},
     "object_drivers": {},
@@ -121,7 +122,7 @@ if col is not None:
                     mats.add(slot.material.name)
         elif o.type == "ARMATURE" and o.data is not None:
             bones = sorted(b.name for b in o.data.bones)
-            cprops = sorted(k for k in o.keys() if k != "_RNA_UI")
+            cprops = sorted(k for k in o.keys() if k not in ("_RNA_UI", "_blenderbot_publication"))
             pose_bone_props = {}
             if o.pose is not None:
                 for pb in o.pose.bones:
@@ -133,6 +134,13 @@ if col is not None:
                 "custom_properties": cprops,
                 "pose_bone_props": pose_bone_props,
             }
+        if o.type != "ARMATURE":
+            cprops = sorted(
+                k for k in o.keys()
+                if k not in ("_RNA_UI", "_blenderbot_publication") and not k.startswith("_")
+            )
+            if cprops:
+                sig["object_custom_properties"][o.name] = cprops
         for label, block in ((o.name, o), (f"{o.name}.data", o.data)):
             if block is None:
                 continue
@@ -205,7 +213,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
     """Return the registered signature, reading pose-bone controls from the active master for older registries."""
     current = asset_info.get("signature", {})
     legacy = [name for name, arm in current.get("armatures", {}).items() if "pose_bone_props" not in arm]
-    if not legacy:
+    legacy_objects = "object_custom_properties" not in current and bool(current.get("objects"))
+    if not legacy and not legacy_objects:
         return current
     import copy
     active = reg_file.parent / asset_info["active_library_path"]
@@ -222,6 +231,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
         if live_arm is None:
             raise RuntimeError(f"Registered armature '{name}' is missing from active master: {active}")
         result["armatures"][name]["pose_bone_props"] = live_arm["pose_bone_props"]
+    if legacy_objects:
+        result["object_custom_properties"] = live.get("object_custom_properties", {})
     return result
 
 
@@ -365,6 +376,20 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                 "migration_required": f"Shape-key drivers removed on '{me_name}': {missing_d}.",
             })
 
+    cur_obj_props = current_sig.get("object_custom_properties", {})
+    cand_obj_props = candidate_sig.get("object_custom_properties", {})
+    for obj_name, props in sorted(cur_obj_props.items()):
+        observed_props = cand_obj_props.get(obj_name, [])
+        missing_obj_props = sorted(set(props) - set(observed_props))
+        if missing_obj_props:
+            issues.append({
+                "kind": "DROPPED_OBJECT_CONTROLS",
+                "object": obj_name,
+                "expected": missing_obj_props,
+                "observed": observed_props,
+                "migration_required": f"Custom control properties dropped on '{obj_name}': {missing_obj_props}. Promotion blocked; migrate curves explicitly.",
+            })
+
     if is_material_asset:
         missing_mats = sorted(set(current_sig.get("materials", [])) - set(candidate_sig.get("materials", [])))
         if missing_mats:
@@ -432,7 +457,24 @@ rebase_id_paths(getattr(bpy.data, "movieclips", []), "movieclip")
 rebase_id_paths(getattr(bpy.data, "sounds", []), "sound")
 rebase_id_paths(getattr(bpy.data, "fonts", []), "font")
 
-if changed:
+stamp = len(args) > 3 and args[3] == "stamp"
+if stamp:
+    import uuid
+    marker = "BLENDERBOT_PUBLICATION_" + uuid.uuid4().hex
+    for block in bpy.data.all_ids:
+        if getattr(block, "library", None) is not None or getattr(block, "override_library", None) is not None:
+            continue
+        if getattr(block, "is_embedded_data", False):
+            continue
+        if isinstance(block, (bpy.types.Library, bpy.types.Screen, bpy.types.WindowManager,
+                              bpy.types.WorkSpace, bpy.types.Scene)):
+            continue
+        try:
+            block["_blenderbot_publication"] = marker
+        except (AttributeError, TypeError, RuntimeError):
+            continue
+
+if changed or stamp:
     bpy.ops.wm.save_as_mainfile(filepath=str(dest))
 
 # Re-open and confirm every direct relative dependency resolves to the original absolute target.
@@ -469,7 +511,8 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
         tmp.unlink()
     shutil.copy2(src, tmp)
     try:
-        if src.parent.resolve() != dest.parent.resolve():
+        stamp_active = dest.name.endswith("_approved.blend")
+        if src.parent.resolve() != dest.parent.resolve() or stamp_active:
             with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
                 helper = Path(tmpdir) / "rebase.py"
                 out_json = Path(tmpdir) / "rebase.json"
@@ -478,6 +521,7 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
                     blender_exe, "-b", "--factory-startup",
                     "--python", str(helper), "--",
                     str(tmp.resolve()), str(src.parent.resolve()), str(out_json),
+                    "stamp" if stamp_active else "no-stamp",
                 ]
                 proc = subprocess.run(cmd, capture_output=True, text=True)
                 if proc.returncode != 0 or not out_json.is_file():
