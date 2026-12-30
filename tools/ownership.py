@@ -185,48 +185,49 @@ def record_render_provenance(
     asset_revisions: dict[str, dict[str, str]],
     locked: bool = False,
 ) -> dict[str, Any]:
-    reg_path, reg = load_registry(registry_path)
-    root = reg_path.parent
-    out_rel = _rel_posix(Path(output_path), root)
-    scene_rel = _rel_posix(Path(scene_path), root)
-    stale_reasons: list[str] = []
-    for aid, used in (asset_revisions or {}).items():
-        active = reg.get("assets", {}).get(aid)
-        if not active:
-            continue
-        used_sha = used.get("sha256") if isinstance(used, dict) else None
-        used_rev = used.get("revision") if isinstance(used, dict) else used
-        if (used_sha and used_sha != active.get("sha256")) or (used_rev and used_rev != active.get("approved_revision")):
-            stale_reasons.append(
-                f"{aid}: rendered with {used_rev}, active is {active.get('approved_revision')}"
-            )
-    entry = {
-        "output_path": out_rel,
-        "scene_path": scene_rel,
-        "scene_sha256": file_sha256(scene_path) if Path(scene_path).is_file() else "",
-        "camera": camera,
-        "action": action or "",
-        "frame_range": [int(frame_range[0]), int(frame_range[1])],
-        "asset_revisions": asset_revisions,
-        "locked": bool(locked),
-        "stale": bool(stale_reasons),
-        "stale_reasons": stale_reasons,
-        "rendered_at": utc_now_iso(),
-    }
-    renders = reg.setdefault("renders", [])
-    replaced = False
-    for idx, existing in enumerate(renders):
-        if existing.get("output_path") == out_rel:
-            if existing.get("locked"):
-                # Preserve locked footage record untouched; append new record only if path differs
-                return existing
-            renders[idx] = entry
-            replaced = True
-            break
-    if not replaced:
-        renders.append(entry)
-    save_registry(reg_path, reg)
-    return entry
+    with registry_lock(registry_path):
+        reg_path, reg = load_registry(registry_path)
+        root = reg_path.parent
+        out_rel = _rel_posix(Path(output_path), root)
+        scene_rel = _rel_posix(Path(scene_path), root)
+        stale_reasons: list[str] = []
+        for aid, used in (asset_revisions or {}).items():
+            active = reg.get("assets", {}).get(aid)
+            if not active:
+                continue
+            used_sha = used.get("sha256") if isinstance(used, dict) else None
+            used_rev = used.get("revision") if isinstance(used, dict) else used
+            if (used_sha and used_sha != active.get("sha256")) or (used_rev and used_rev != active.get("approved_revision")):
+                stale_reasons.append(
+                    f"{aid}: rendered with {used_rev}, active is {active.get('approved_revision')}"
+                )
+        entry = {
+            "output_path": out_rel,
+            "scene_path": scene_rel,
+            "scene_sha256": file_sha256(scene_path) if Path(scene_path).is_file() else "",
+            "camera": camera,
+            "action": action or "",
+            "frame_range": [int(frame_range[0]), int(frame_range[1])],
+            "asset_revisions": asset_revisions,
+            "locked": bool(locked),
+            "stale": bool(stale_reasons),
+            "stale_reasons": stale_reasons,
+            "rendered_at": utc_now_iso(),
+        }
+        renders = reg.setdefault("renders", [])
+        replaced = False
+        for idx, existing in enumerate(renders):
+            if existing.get("output_path") == out_rel:
+                if existing.get("locked"):
+                    # Preserve locked footage record untouched; append new record only if path differs
+                    return existing
+                renders[idx] = entry
+                replaced = True
+                break
+        if not replaced:
+            renders.append(entry)
+        save_registry(reg_path, reg)
+        return entry
 
 
 def _origin_library(id_block: Any) -> tuple[Any | None, str]:

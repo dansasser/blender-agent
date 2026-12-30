@@ -107,6 +107,24 @@ def main():
                 "previous": previous,
             }, indent=2))
             sys.exit(2)
+    if own.get("registry") and not (o.resume and existing_frames):
+        active_cam = camera_at(bpy.context.scene, frames[0])
+        action_name = ""
+        for obj in bpy.context.scene.objects:
+            if obj.type == "ARMATURE" and obj.animation_data and obj.animation_data.action:
+                action_name = obj.animation_data.action.name
+                break
+        out_target = folder / f"f_{frames[0]:04d}.png" if len(frames) == 1 else folder
+        ownership.record_render_provenance(
+            own["registry"],
+            output_path=out_target,
+            scene_path=bpy.data.filepath,
+            camera=active_cam.name if active_cam else "",
+            action=action_name,
+            frame_range=(min(frames), max(frames)),
+            asset_revisions=own.get("asset_revisions", {}),
+            locked=o.locked,
+        )
     scene = bpy.context.scene
     scene.render.resolution_percentage = o.percent
     scene.render.use_file_extension = True

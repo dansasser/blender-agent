@@ -383,36 +383,45 @@ out_path.write_text(json.dumps({"changed": changed, "missing_targets": missing, 
 
 
 def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
-    """Copy src to dest and rebase direct relative dependencies for dest's directory.
+    """Copy src to a sibling temporary file, rebase it, then publish with os.replace.
 
     A byte copy keeps // paths relative to the source directory. Releases live in
     releases/, one level below the active master, so those paths must be rewritten
     to keep pointing at the same files. Indirect libraries stay relative to their
-    parent library and are not rewritten.
+    parent library and are not rewritten. The live destination is replaced only
+    after the temporary file is complete and validated.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if src.resolve() != dest.resolve():
-        shutil.copy2(src, dest)
-    if src.parent.resolve() == dest.parent.resolve():
+    if src.resolve() == dest.resolve():
         return
-    with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
-        helper = Path(tmpdir) / "rebase.py"
-        out_json = Path(tmpdir) / "rebase.json"
-        helper.write_text(_REBASE_HELPER, encoding="utf-8")
-        cmd = [
-            blender_exe, "-b", "--factory-startup",
-            "--python", str(helper), "--",
-            str(dest.resolve()), str(src.parent.resolve()), str(out_json),
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode != 0 or not out_json.is_file():
-            raise RuntimeError(f"Failed to rebase relative dependencies for {dest} (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
-        report = json.loads(out_json.read_text(encoding="utf-8"))
-        if report.get("unresolved"):
-            raise RuntimeError(
-                "Relative dependencies did not resolve after copying master to "
-                + str(dest) + ": " + json.dumps(report["unresolved"])
-            )
+    tmp = dest.with_name(dest.stem + ".__publish__.blend")
+    if tmp.exists():
+        tmp.unlink()
+    shutil.copy2(src, tmp)
+    try:
+        if src.parent.resolve() != dest.parent.resolve():
+            with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
+                helper = Path(tmpdir) / "rebase.py"
+                out_json = Path(tmpdir) / "rebase.json"
+                helper.write_text(_REBASE_HELPER, encoding="utf-8")
+                cmd = [
+                    blender_exe, "-b", "--factory-startup",
+                    "--python", str(helper), "--",
+                    str(tmp.resolve()), str(src.parent.resolve()), str(out_json),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True)
+                if proc.returncode != 0 or not out_json.is_file():
+                    raise RuntimeError(f"Failed to rebase relative dependencies for {dest} (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+                report = json.loads(out_json.read_text(encoding="utf-8"))
+                if report.get("unresolved"):
+                    raise RuntimeError(
+                        "Relative dependencies did not resolve after copying master to "
+                        + str(dest) + ": " + json.dumps(report["unresolved"])
+                    )
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def _atomic_copy(src: Path, dst: Path) -> None:
@@ -478,6 +487,15 @@ def _publish_with_recovery(active_file: Path, rel_file: Path | None, publish, co
     finally:
         if backup and backup.exists():
             backup.unlink()
+
+
+
+def _commit_registry(reg_file: Path, mutator) -> dict:
+    with ownership.registry_lock(reg_file):
+        _, fresh = ownership.load_registry(reg_file)
+        mutator(fresh)
+        ownership.save_registry(reg_file, fresh)
+        return fresh
 
 
 def cmd_register(args: argparse.Namespace) -> int:
@@ -553,8 +571,15 @@ def cmd_register(args: argparse.Namespace) -> int:
         ],
         "signature": sig,
     }
+    entry = reg["assets"][asset_id]
+
+    def _register_commit(fresh):
+        if asset_id in fresh.get("assets", {}):
+            raise RuntimeError(f"Asset '{asset_id}' is already registered. Use promote instead of register.")
+        fresh.setdefault("assets", {})[asset_id] = entry
+
     try:
-        ownership.save_registry(reg_file, reg)
+        _commit_registry(reg_file, _register_commit)
     except Exception:
         if rel_file.exists():
             rel_file.unlink()
@@ -671,9 +696,24 @@ def cmd_promote(args: argparse.Namespace) -> int:
         "promoted_at": ownership.utc_now_iso(),
     })
 
-    stale_flagged = ownership.mark_stale_renders(reg, asset_id, rev, new_sha, reason=f"promoted {rev}")
+    new_release = asset_info["releases"][-1]
+    stale_holder = []
+
+    def _promote_commit(fresh):
+        current = fresh.get("assets", {}).get(asset_id)
+        if not current:
+            raise KeyError(f"Asset '{asset_id}' not registered; use 'register' first.")
+        releases = list(current.get("releases", []))
+        if not any(item.get("revision") == rev for item in releases):
+            releases.append(new_release)
+        current["approved_revision"] = rev
+        current["sha256"] = new_sha
+        current["signature"] = inspected["signature"]
+        current["releases"] = releases
+        stale_holder.append(ownership.mark_stale_renders(fresh, asset_id, rev, new_sha, reason=f"promoted {rev}"))
+
     try:
-        ownership.save_registry(reg_file, reg)
+        _commit_registry(reg_file, _promote_commit)
     except Exception:
         if rel_file.exists():
             rel_file.unlink()
@@ -683,6 +723,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
     finally:
         if backup and backup.exists():
             backup.unlink()
+    stale_flagged = stale_holder[0] if stale_holder else []
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []
     deps_ok = all(r["pass"] for r in dep_results)
@@ -738,9 +779,21 @@ def cmd_rollback(args: argparse.Namespace) -> int:
     asset_info["approved_revision"] = args.revision
     asset_info["sha256"] = actual_sha
     asset_info["signature"] = inspected["signature"]
-    stale_flagged = ownership.mark_stale_renders(reg, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}")
+    stale_holder = []
+
+    def _rollback_commit(fresh):
+        current = fresh.get("assets", {}).get(asset_id)
+        if not current:
+            raise KeyError(f"Asset '{asset_id}' not registered")
+        current["approved_revision"] = args.revision
+        current["sha256"] = actual_sha
+        current["signature"] = inspected["signature"]
+        stale_holder.append(ownership.mark_stale_renders(
+            fresh, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}"
+        ))
+
     try:
-        ownership.save_registry(reg_file, reg)
+        _commit_registry(reg_file, _rollback_commit)
     except Exception:
         if backup and backup.exists():
             os.replace(backup, active_file)
@@ -748,6 +801,7 @@ def cmd_rollback(args: argparse.Namespace) -> int:
     finally:
         if backup and backup.exists():
             backup.unlink()
+    stale_flagged = stale_holder[0] if stale_holder else []
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []
     deps_ok = all(r["pass"] for r in dep_results)

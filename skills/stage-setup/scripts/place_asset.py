@@ -164,10 +164,12 @@ def place_asset(
             bpy.context.scene.collection.children.link(linked_col)
         placed_names.append(linked_col.name)
 
-    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path))
+    original_bytes = scene_path.read_bytes()
+    original_registry = reg_file.read_bytes()
     report = ownership.validate_open_scene(registry_path=reg_file, scene_role=scene_role)
     if not report["pass"]:
         raise RuntimeError("Placement failed ownership validation:\n" + json.dumps(report["failures"], indent=2))
+    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path))
 
     # Register scene dependency in production-registry.json
     scene_rel = ownership._rel_posix(scene_path, project_root)
@@ -204,6 +206,8 @@ def place_asset(
         proc = subprocess.run(cmd, capture_output=True, text=True)
         reload_ok = proc.returncode == 0
         if not reload_ok:
+            scene_path.write_bytes(original_bytes)
+            reg_file.write_bytes(original_registry)
             raise RuntimeError(
                 f"Fresh reload ownership verification failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}"
             )
