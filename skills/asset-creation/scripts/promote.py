@@ -35,13 +35,17 @@ def _find_tools_dir(start: Path) -> Path:
         if note.is_file():
             for line in note.read_text(encoding="utf-8").splitlines():
                 token = line.strip().strip(chr(96)).strip()
-                if not token or token.startswith("#") or " " in token:
+                if not token or token.startswith("#"):
                     continue
-                pkg = Path(token)
-                if not pkg.is_absolute():
-                    pkg = (parent / token).resolve()
-                if (pkg / "tools" / "ownership.py").is_file():
-                    return pkg / "tools"
+                try:
+                    pkg = Path(token)
+                    if not pkg.is_absolute():
+                        pkg = (parent / token).resolve()
+                    if (pkg / "tools" / "ownership.py").is_file():
+                        return pkg / "tools"
+                except (OSError, ValueError):
+                    # Project instructions also contain prose that is not a valid path.
+                    continue
     env = os.environ.get("BLENDER_AGENT_ROOT")
     if env and (Path(env) / "tools" / "ownership.py").is_file():
         return Path(env) / "tools"
@@ -839,6 +843,20 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         raise RuntimeError(f"Immutable release SHA mismatch for {rel_abs}")
 
     inspected = _inspect_master(blender_exe, rel_abs, asset_info["collection_name"], reg_file, asset_id)
+    compat = compare_signatures(
+        _current_signature(blender_exe, reg_file, asset_info, asset_id),
+        inspected["signature"],
+        is_material_asset=(asset_info.get("category") == "materials"),
+    )
+    if not compat["compatible"]:
+        print(json.dumps({
+            "ok": False,
+            "blocked": True,
+            "action": "rollback",
+            "reason": "Incompatible structural change detected; rollback stopped. Migrate dependent scenes and animations explicitly before rolling back.",
+            "migration_report": compat,
+        }, indent=2))
+        return 3
     active_file = project_root / asset_info["active_library_path"]
     with ownership.registry_lock(reg_file):
         _, latest = ownership.load_registry(reg_file)

@@ -24,13 +24,17 @@ def _find_tools_dir(start: Path) -> Path:
         if note.is_file():
             for line in note.read_text(encoding="utf-8").splitlines():
                 token = line.strip().strip(chr(96)).strip()
-                if not token or token.startswith("#") or " " in token:
+                if not token or token.startswith("#"):
                     continue
-                pkg = Path(token)
-                if not pkg.is_absolute():
-                    pkg = (parent / token).resolve()
-                if (pkg / "tools" / "ownership.py").is_file():
-                    return pkg / "tools"
+                try:
+                    pkg = Path(token)
+                    if not pkg.is_absolute():
+                        pkg = (parent / token).resolve()
+                    if (pkg / "tools" / "ownership.py").is_file():
+                        return pkg / "tools"
+                except (OSError, ValueError):
+                    # Project instructions also contain prose that is not a valid path.
+                    continue
     env = os.environ.get("BLENDER_AGENT_ROOT")
     if env and (Path(env) / "tools" / "ownership.py").is_file():
         return Path(env) / "tools"
