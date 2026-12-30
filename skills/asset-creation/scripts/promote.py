@@ -107,9 +107,9 @@ if col is not None:
                 if ad and ad.drivers:
                     dpaths = []
                     for fc in ad.drivers:
-                        dpaths.append(fc.data_path)
+                        dpaths.append(f"{fc.data_path}[{fc.array_index}]")
                         if not fc.is_valid or not fc.driver.is_valid:
-                            sig["broken_drivers"].append(f"{me.name}.{fc.data_path}: invalid driver")
+                            sig["broken_drivers"].append(f"{me.name}.{fc.data_path}[{fc.array_index}]: invalid driver")
                         else:
                             for v in fc.driver.variables:
                                 for t in v.targets:
@@ -141,9 +141,9 @@ if col is not None:
                 continue
             dpaths = []
             for fc in ad.drivers:
-                dpaths.append(fc.data_path)
+                dpaths.append(f"{fc.data_path}[{fc.array_index}]")
                 if not fc.is_valid or not fc.driver.is_valid:
-                    sig["broken_drivers"].append(f"{label}.{fc.data_path}: invalid driver")
+                    sig["broken_drivers"].append(f"{label}.{fc.data_path}[{fc.array_index}]: invalid driver")
                 else:
                     for v in fc.driver.variables:
                         for t in v.targets:
@@ -223,6 +223,22 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
             raise RuntimeError(f"Registered armature '{name}' is missing from active master: {active}")
         result["armatures"][name]["pose_bone_props"] = live_arm["pose_bone_props"]
     return result
+
+
+def _driver_missing(expected: list[str], observed: list[str]) -> list[str]:
+    """Return expected driver identities missing from observed.
+
+    Identities are 'data_path[array_index]'. Older registries stored only data_path,
+    which matches any array index of that path.
+    """
+    missing = []
+    for exp in expected:
+        if exp in observed:
+            continue
+        if "[" not in exp and any(item == exp or item.startswith(exp + "[") for item in observed):
+            continue
+        missing.append(exp)
+    return sorted(missing)
 
 
 def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any], *, is_material_asset: bool = False) -> dict[str, Any]:
@@ -326,7 +342,7 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
     cur_obj_drv = current_sig.get("object_drivers", {})
     cand_obj_drv = candidate_sig.get("object_drivers", {})
     for label, dpaths in cur_obj_drv.items():
-        missing_d = sorted(set(dpaths) - set(cand_obj_drv.get(label, [])))
+        missing_d = _driver_missing(list(dpaths), list(cand_obj_drv.get(label, [])))
         if missing_d:
             issues.append({
                 "kind": "REMOVED_OBJECT_DRIVERS",
@@ -339,7 +355,7 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
     cur_drv = current_sig.get("drivers", {})
     cand_drv = candidate_sig.get("drivers", {})
     for me_name, dpaths in cur_drv.items():
-        missing_d = sorted(set(dpaths) - set(cand_drv.get(me_name, [])))
+        missing_d = _driver_missing(list(dpaths), list(cand_drv.get(me_name, [])))
         if missing_d:
             issues.append({
                 "kind": "REMOVED_DRIVERS",
@@ -848,6 +864,15 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         inspected["signature"],
         is_material_asset=(asset_info.get("category") == "materials"),
     )
+    if not inspected["ownership"]["pass"]:
+        print(json.dumps({
+            "ok": False,
+            "blocked": True,
+            "action": "rollback",
+            "reason": "Archived release failed ownership check; rollback stopped",
+            "failures": inspected["ownership"]["failures"],
+        }, indent=2))
+        return 2
     if not compat["compatible"]:
         print(json.dumps({
             "ok": False,
@@ -888,7 +913,8 @@ def cmd_rollback(args: argparse.Namespace) -> int:
             current["sha256"] = actual_sha
             current["signature"] = inspected["signature"]
             stale_holder.append(ownership.mark_stale_renders(
-                fresh, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}"
+                fresh, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}",
+                match_revision_only=True,
             ))
 
         try:

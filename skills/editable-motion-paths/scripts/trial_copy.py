@@ -58,8 +58,17 @@ def _meta_path(work):
     return work.with_suffix(".trialmeta")
 
 
-def prepare(source, directory=None):
-    """Create a sibling trial copy in source.parent so '//' relative library links stay valid."""
+def json_role_line(scene_role, asset_id):
+    import json
+    return json.dumps({"scene_role": scene_role, "asset_id": asset_id})
+
+
+def prepare(source, directory=None, *, scene_role=None, asset_id=None):
+    """Create a sibling trial copy in source.parent so '//' relative library links stay valid.
+
+    Working asset candidates that are not the active master or a release can record
+    scene_role="asset" and asset_id so the trial is validated in asset mode.
+    """
     source = Path(source).resolve(strict=True)
     if not source.is_file() or source.suffix.lower() != ".blend":
         raise ValueError("Expected an existing .blend file")
@@ -75,18 +84,29 @@ def prepare(source, directory=None):
     signature = digest(source)
     if digest(work) != signature:
         raise ValueError("Copy verification failed")
-    meta.write_text(signature + "\n" + str(source), encoding="utf-8")
+    lines = [signature, str(source)]
+    if scene_role or asset_id:
+        lines.append(json_role_line(scene_role, asset_id))
+    meta.write_text("\n".join(lines), encoding="utf-8")
     return work
 
 
-def check(work, *, registry=None):
+def check(work, *, registry=None, scene_role=None, asset_id=None):
     import bpy
+    import json
     actual = Path(bpy.data.filepath).resolve(strict=True)
     if not bpy.app.background or actual != Path(work).resolve(strict=True):
         raise RuntimeError("Requires the requested file in a background process")
     meta = _meta_path(actual)
-    signature, source = meta.read_text(encoding="utf-8").split("\n", 1)
+    meta_lines = meta.read_text(encoding="utf-8").split("\n")
+    signature, source = meta_lines[0], meta_lines[1]
     source = Path(source)
+    recorded_role = None
+    recorded_asset = None
+    if len(meta_lines) > 2 and meta_lines[2].strip():
+        recorded = json.loads(meta_lines[2])
+        recorded_role = recorded.get("scene_role")
+        recorded_asset = recorded.get("asset_id")
     if (actual.samefile(source) or actual.parent != source.parent
             or not actual.name.endswith(".__trial__.blend")
             or digest(actual) != signature
@@ -97,7 +117,7 @@ def check(work, *, registry=None):
     if missing:
         raise RuntimeError("Unresolved libraries " + repr(missing))
     role = "stage"
-    asset_id = None
+    resolved_asset = None
     reg_path = Path(registry).expanduser().resolve() if registry else ownership.find_registry(source)
     if reg_path and reg_path.is_file():
         reg_file, reg = ownership.load_registry(reg_path)
@@ -112,15 +132,41 @@ def check(work, *, registry=None):
                 candidate = (root / rel_path).resolve()
                 if os.path.normcase(str(candidate)) == src_key:
                     role = "asset"
-                    asset_id = aid
+                    resolved_asset = aid
                     break
             if role == "asset":
                 break
-    ownership.assert_ownership_or_raise(registry_path=registry, scene_role=role, asset_id=asset_id)
+        # Working candidates can live under the asset directory without being the
+        # canonical active master or an immutable release.
+        if role != "asset":
+            src_resolved = source.resolve()
+            for aid, info in reg.get("assets", {}).items():
+                active_rel = info.get("active_library_path", "")
+                if not active_rel:
+                    continue
+                asset_dir = (root / active_rel).resolve().parent
+                try:
+                    src_resolved.relative_to(asset_dir)
+                except ValueError:
+                    continue
+                role = "asset"
+                resolved_asset = aid
+                break
+    if scene_role is None:
+        scene_role = recorded_role
+    if asset_id is None:
+        asset_id = recorded_asset
+    if scene_role:
+        role = scene_role
+    if asset_id:
+        resolved_asset = asset_id
+        if not scene_role:
+            role = "asset"
+    ownership.assert_ownership_or_raise(registry_path=registry, scene_role=role, asset_id=resolved_asset)
 
 
-def extension(work, name, version):
-    check(work)
+def extension(work, name, version, *, registry=None, scene_role=None, asset_id=None):
+    check(work, registry=registry, scene_role=scene_role, asset_id=asset_id)
     import addon_utils
     module = resolve_extension(name, addon_utils.modules())
     if addon_utils.check(module)[1]:

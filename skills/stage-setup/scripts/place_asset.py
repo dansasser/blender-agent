@@ -111,6 +111,42 @@ def place_asset(
         raise RuntimeError("Save the target .blend file before calling place_asset.py so relative '//' links can be resolved.")
 
     scene_path = Path(bpy.data.filepath).resolve()
+    # Hold the scene lock before reading or changing the scene so another placement
+    # cannot save between this load and our save/verification.
+    scene_guard = ownership.registry_lock(scene_path)
+    scene_guard.__enter__()
+    try:
+        return _place_asset_body(
+            scene_path=scene_path,
+            registry_path=registry_path,
+            asset_id=asset_id,
+            override=override,
+            instance_name=instance_name,
+            location=location,
+            rotation_deg=rotation_deg,
+            scene_role=scene_role,
+            verify_reload=verify_reload,
+            target_object=target_object,
+            material_slot=material_slot,
+        )
+    finally:
+        scene_guard.__exit__(None, None, None)
+
+
+def _place_asset_body(
+    *,
+    scene_path,
+    registry_path,
+    asset_id,
+    override,
+    instance_name,
+    location,
+    rotation_deg,
+    scene_role,
+    verify_reload,
+    target_object,
+    material_slot,
+):
     reg_file = Path(registry_path).expanduser().resolve() if registry_path else ownership.find_registry(scene_path)
     if not reg_file or not reg_file.is_file():
         raise FileNotFoundError("Could not find production-registry.json")
@@ -251,7 +287,9 @@ def place_asset(
             "library_path": active_rel,
         }
     ownership.save_registry(reg_file, reg)
+    placed_scene_entry = copy.deepcopy(s_entry)
     registry_guard.__exit__(None, None, None)
+    placed_bytes = scene_path.read_bytes()
 
     reload_ok = None
     if verify_reload:
@@ -275,12 +313,17 @@ def place_asset(
             with ownership.registry_lock(reg_file):
                 _, latest = ownership.load_registry(reg_file)
                 latest_scenes = latest.setdefault("scenes", {})
-                scene_path.write_bytes(original_bytes)
-                if had_prev:
-                    latest_scenes[scene_rel] = prev_scene_entry
-                else:
-                    latest_scenes.pop(scene_rel, None)
-                ownership.save_registry(reg_file, latest)
+                current_bytes = scene_path.read_bytes()
+                # Only undo this placement. A later save of the same scene must stay.
+                if current_bytes == placed_bytes:
+                    scene_path.write_bytes(original_bytes)
+                    current_entry = latest_scenes.get(scene_rel)
+                    if current_entry == placed_scene_entry:
+                        if had_prev:
+                            latest_scenes[scene_rel] = prev_scene_entry
+                        else:
+                            latest_scenes.pop(scene_rel, None)
+                        ownership.save_registry(reg_file, latest)
             raise RuntimeError(
                 f"Fresh reload ownership verification failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}"
             )

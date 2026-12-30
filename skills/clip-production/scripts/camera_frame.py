@@ -248,7 +248,15 @@ def _project(cam, scene, points, safe):
 
 def run(objects=None, camera=None, create=None, activate=False, projection="PERSP", lens=50.0,
         azimuth=30.0, elevation=15.0, safe=DEFAULT_SAFE, frames=None, collection=None,
-        vertices=False, min_fill=None):
+        vertices=False, min_fill=None, registry=None, scene_role="stage"):
+    own = ownership.validate_open_scene(registry_path=registry, scene_role=scene_role)
+    if not own["pass"]:
+        return {
+            "ok": False,
+            "pass": False,
+            "error": "Ownership validation failed",
+            "ownership": own,
+        }
     if (objects is None) == (collection is None):
         raise ValueError("choose subjects with --objects or --collection")
     if min_fill is not None and not 0 <= min_fill <= 1:
@@ -388,7 +396,10 @@ if __name__ == "__main__":
             sys.exit(2)
         if save and not save.lower().endswith(".blend"):
             raise ValueError("--save needs a .blend filename")
-        result = run(**args)
+        result = run(**args, registry=registry)
+        if result.get("error") == "Ownership validation failed":
+            _emit(result)
+            sys.exit(2)
         if save and result.get("ok", True):
             path = os.path.abspath(bpy.path.abspath(save))
             os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -87,47 +87,94 @@ def main():
     # Blender reads a bare relative render path from the drive root. Make it absolute here.
     folder = o.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
+    retained_frames = sorted(folder.glob("f_*.png"))
     existing_frames = [folder / f"f_{frame:04d}.png" for frame in frames if (folder / f"f_{frame:04d}.png").exists()]
-    if any(folder.glob("f_*.png")) and not o.resume:
+    if retained_frames and not o.resume:
         parser.error("That folder already has frames. Use a new version, or --resume")
-    if o.resume and existing_frames and own.get("registry"):
-        reg_file, reg = ownership.load_registry(own["registry"])
-        out_target = folder / f"f_{frames[0]:04d}.png" if len(frames) == 1 else folder
-        out_rel = ownership._rel_posix(out_target, reg_file.parent)
-        previous = next((item for item in reg.get("renders", []) if item.get("output_path") == out_rel), None)
-        current_scene_sha = ownership.file_sha256(bpy.data.filepath) if bpy.data.filepath else ""
-        mismatch = previous is None
-        if previous is not None:
+
+    def _folder_records(reg, reg_file):
+        root = reg_file.parent
+        folder_rel = ownership._rel_posix(folder, root)
+        found = []
+        for item in reg.get("renders", []):
+            recorded = str(item.get("output_path", "")).replace("\\", "/")
+            if recorded == folder_rel or recorded.startswith(folder_rel + "/"):
+                found.append(item)
+        return found
+
+    def _provenance_mismatch(records, current_scene_sha, current_revisions):
+        if not records:
+            return True
+        for previous in records:
+            if previous.get("stale"):
+                return True
             if previous.get("scene_sha256") != current_scene_sha:
-                mismatch = True
-            if previous.get("asset_revisions", {}) != own.get("asset_revisions", {}):
-                mismatch = True
-        if mismatch:
+                return True
+            if previous.get("asset_revisions", {}) != current_revisions:
+                return True
+        return False
+
+    current_scene_sha = ownership.file_sha256(bpy.data.filepath) if bpy.data.filepath else ""
+    records = []
+    reg_file = None
+    if own.get("registry"):
+        reg_file, reg = ownership.load_registry(own["registry"])
+        records = _folder_records(reg, reg_file)
+
+    # Retained frames anywhere in the folder, including ranges disjoint from this request,
+    # must keep the provenance they were rendered with.
+    if o.resume and retained_frames and own.get("registry"):
+        if _provenance_mismatch(records, current_scene_sha, own.get("asset_revisions", {})):
             print(json.dumps({
                 "ok": False,
                 "blocked": True,
                 "stage": "draft_resume",
                 "error": "Retained frames do not have matching provenance for the current scene and asset revisions.",
-                "previous": previous,
+                "previous": records,
             }, indent=2))
             sys.exit(2)
-    if own.get("registry") and not (o.resume and existing_frames):
-        active_cam = camera_at(bpy.context.scene, frames[0])
-        action_name = ""
+
+    # A locked destination keeps its record. Do not render a different scene or revision into it,
+    # even when the PNGs were deleted.
+    if own.get("registry"):
+        locked_records = [item for item in records if item.get("locked")]
+        if locked_records and _provenance_mismatch(locked_records, current_scene_sha, own.get("asset_revisions", {})):
+            print(json.dumps({
+                "ok": False,
+                "blocked": True,
+                "stage": "draft_locked",
+                "error": "Locked destination has different provenance. Use a new output path.",
+                "previous": locked_records,
+            }, indent=2))
+            sys.exit(2)
+
+    def _action_name():
         for obj in bpy.context.scene.objects:
             if obj.type == "ARMATURE" and obj.animation_data and obj.animation_data.action:
-                action_name = obj.animation_data.action.name
-                break
-        out_target = folder / f"f_{frames[0]:04d}.png" if len(frames) == 1 else folder
+                return obj.animation_data.action.name
+        return ""
+
+    def _covered_range():
+        numbers = []
+        for path in folder.glob("f_*.png"):
+            stem = path.stem
+            if stem.startswith("f_") and stem[2:].isdigit():
+                numbers.append(int(stem[2:]))
+        numbers.extend(frames)
+        return (min(numbers), max(numbers))
+
+    if own.get("registry") and not (o.resume and retained_frames and records):
+        active_cam = camera_at(bpy.context.scene, frames[0])
+        # Provisional provenance stays unlocked so an interrupted or failed render can be retried.
         ownership.record_render_provenance(
             own["registry"],
-            output_path=out_target,
+            output_path=folder,
             scene_path=bpy.data.filepath,
             camera=active_cam.name if active_cam else "",
-            action=action_name,
+            action=_action_name(),
             frame_range=(min(frames), max(frames)),
             asset_revisions=own.get("asset_revisions", {}),
-            locked=o.locked,
+            locked=False,
         )
     scene = bpy.context.scene
     scene.render.resolution_percentage = o.percent
@@ -151,19 +198,13 @@ def main():
     missing = [f for f in frames if not (folder / f"f_{f:04d}.png").is_file()]
     if not missing and own.get("registry"):
         active_cam = camera_at(scene, frames[0])
-        action_name = ""
-        for obj in scene.objects:
-            if obj.type == "ARMATURE" and obj.animation_data and obj.animation_data.action:
-                action_name = obj.animation_data.action.name
-                break
-        out_target = folder / f"f_{frames[0]:04d}.png" if len(frames) == 1 else folder
         ownership.record_render_provenance(
             own["registry"],
-            output_path=out_target,
+            output_path=folder,
             scene_path=bpy.data.filepath,
             camera=active_cam.name if active_cam else "",
-            action=action_name,
-            frame_range=(min(frames), max(frames)),
+            action=_action_name(),
+            frame_range=_covered_range(),
             asset_revisions=own.get("asset_revisions", {}),
             locked=o.locked,
         )

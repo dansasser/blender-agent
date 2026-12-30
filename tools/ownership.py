@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 import re
 import sys
@@ -23,6 +24,8 @@ from typing import Any
 
 _NUMERIC_SUFFIX_RE = re.compile(r"\.\d{3}$")
 _CUSTOM_PROP_PATH_RE = re.compile(r'^\["(.+)"\]$')
+_GEOMETRY_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "META", "CURVES", "POINTCLOUD", "VOLUME"}
+
 _ALLOWED_MESH_OVERRIDE_PREFIXES = (
     "shape_keys.animation_data.drivers",
     "shape_keys.key_blocks",
@@ -131,9 +134,18 @@ def load_registry(registry_path: str | Path) -> tuple[Path, dict[str, Any]]:
 
 def save_registry(registry_path: str | Path, data: dict[str, Any]) -> None:
     path = Path(registry_path).expanduser().resolve()
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    # Unique temp name so two writers can never share one .tmp file.
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(data, indent=2, sort_keys=False) + "\n")
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _norm_key(path: Path) -> str:
@@ -153,6 +165,7 @@ def mark_stale_renders(
     new_revision: str,
     new_sha256: str,
     reason: str,
+    match_revision_only: bool = False,
 ) -> list[str]:
     """Mark renders that depended on an older revision of asset_id as stale.
 
@@ -167,7 +180,11 @@ def mark_stale_renders(
         used = revs[asset_id]
         used_sha = used.get("sha256") if isinstance(used, dict) else None
         used_rev = used.get("revision") if isinstance(used, dict) else used
-        if used_sha != new_sha256 or used_rev != new_revision:
+        # Rollback republishes an immutable release. Rebasing // paths can change the
+        # saved bytes, so a render of the restored revision is matched by revision.
+        revision_matches = used_rev == new_revision
+        sha_mismatch = used_sha != new_sha256 and not (match_revision_only and revision_matches)
+        if sha_mismatch or used_rev != new_revision:
             entry["stale"] = True
             reasons = entry.setdefault("stale_reasons", [])
             msg = f"{asset_id}: rendered with {used_rev}, active is {new_revision} ({reason})"
@@ -182,6 +199,12 @@ def mark_stale_renders(
                 if not active:
                     continue
                 info_sha = info.get("sha256") if isinstance(info, dict) else None
+                info_rev = info.get("revision") if isinstance(info, dict) else info
+                if match_revision_only and aid == asset_id:
+                    if info_rev and info_rev != active.get("approved_revision"):
+                        all_match = False
+                        break
+                    continue
                 if info_sha and info_sha != active.get("sha256"):
                     all_match = False
                     break
@@ -331,6 +354,81 @@ def _audit_object_materials(obj, omode, mat_name_to_asset, failures, scene_file,
                 observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
                 rule_violated="LOCALIZED_MATERIAL",
                 repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
+            )
+
+
+
+def _driver_identity(fcurve: Any) -> str:
+    return f"{fcurve.data_path}[{int(getattr(fcurve, 'array_index', 0))}]"
+
+
+def _driver_present(expected: str, found: set[str]) -> bool:
+    if expected in found:
+        return True
+    # Older signatures stored only data_path, without the array index.
+    if "[" not in expected:
+        return any(item == expected or item.startswith(expected + "[") for item in found)
+    return False
+
+
+def _driver_broken_reason(fcurve: Any) -> str | None:
+    drv = fcurve.driver
+    if not fcurve.is_valid or not drv.is_valid:
+        return "driver.is_valid is False"
+    for var in drv.variables:
+        for tgt in var.targets:
+            if tgt.id is None:
+                return f"driver variable '{var.name}' target id is None"
+            m = _CUSTOM_PROP_PATH_RE.match(tgt.data_path or "")
+            if m:
+                prop_name = m.group(1)
+                if prop_name not in tgt.id.keys():
+                    return f"missing custom property '{prop_name}' on '{tgt.id.name}'"
+    return None
+
+
+def _audit_block_drivers(block, label, expected_src, failures, matched_asset) -> None:
+    if block is None:
+        return
+    found: set[str] = set()
+    ad = getattr(block, "animation_data", None)
+    if ad and ad.drivers:
+        for fcurve in ad.drivers:
+            found.add(_driver_identity(fcurve))
+            reason = _driver_broken_reason(fcurve)
+            if reason:
+                _add_failure(
+                    failures,
+                    failing_object=f"{label}.{_driver_identity(fcurve)}",
+                    datablock_type="DRIVER",
+                    expected_source=f"Valid driver from {expected_src}",
+                    observed_source=reason,
+                    rule_violated="BROKEN_OBJECT_DRIVER",
+                    repair_required=f"Fix or resync driver '{fcurve.data_path}' on '{label}' from '{expected_src}'.",
+                )
+    if matched_asset is None:
+        return
+    expected = matched_asset[1].get("signature", {}).get("object_drivers", {})
+    base_label = strip_blender_suffix(label)
+    # Signature labels use the master object name, sometimes with .data.
+    candidates = [label, base_label]
+    if label.endswith(".data"):
+        candidates.append(strip_blender_suffix(label[:-5]) + ".data")
+    wanted: list[str] = []
+    for key in candidates:
+        if key in expected:
+            wanted = expected[key]
+            break
+    for exp_dp in wanted:
+        if not _driver_present(exp_dp, found):
+            _add_failure(
+                failures,
+                failing_object=f"{label}.{exp_dp}",
+                datablock_type="DRIVER",
+                expected_source=f"Driver '{exp_dp}' from {expected_src}",
+                observed_source="missing driver on object or datablock",
+                rule_violated="MISSING_OBJECT_DRIVER",
+                repair_required=f"Restore driver '{exp_dp}' on '{label}' from master '{expected_src}'.",
             )
 
 
@@ -564,7 +662,7 @@ def validate_open_scene(
             matched_asset = name_owners[0]
         owner_ids = {aid for aid, _ in name_owners}
 
-        if obj.type == "MESH":
+        if obj.type in _GEOMETRY_TYPES:
             _audit_object_materials(obj, omode, mat_name_to_asset, failures, scene_file, scene_role, asset_id, assets)
 
         # Asset-master mode: allow the asset's own objects, reject embedded duplicates of OTHER assets
@@ -593,7 +691,10 @@ def validate_open_scene(
                     rule_violated="EMBEDDED_DUPLICATE_ASSET",
                     repair_required=f"Remove embedded duplicate '{obj.name}' from '{asset_id}' and link '{other_id}' at set/stage assembly instead.",
                 )
-            continue
+            # The master's own authored objects may be local. Linked or overridden
+            # dependencies inside the master still have to pass the provenance checks.
+            if omode == "local":
+                continue
 
         # Stage / Set mode checks
         if omode == "local":
@@ -612,7 +713,7 @@ def validate_open_scene(
                 continue
             # In a stage scene with a registry, local production geometry (MESH/ARMATURE) is forbidden
             # unless explicitly tagged as a non-asset stage helper.
-            if scene_role == "stage" and registry_available and obj.type in ("MESH", "ARMATURE") and not obj.get("stage_helper", False):
+            if scene_role == "stage" and registry_available and obj.type in (_GEOMETRY_TYPES | {"ARMATURE"}) and not obj.get("stage_helper", False):
                 _add_failure(
                     failures,
                     failing_object=obj.name,
@@ -638,10 +739,12 @@ def validate_open_scene(
                 repair_required=f"Relink '{obj.name}' from canonical master '{ainfo.get('active_library_path')}' instead of '{olib.filepath}'.",
             )
 
-        # Verify obj.data provenance (Mesh / Armature)
-        if obj.type == "MESH" and obj.data is not None:
+        # Verify obj.data provenance (mesh and other geometry datablocks / Armature)
+        if obj.type in _GEOMETRY_TYPES and obj.data is not None:
             me = obj.data
             dlib, dmode = _origin_library(me)
+            data_kind = "MESH" if obj.type == "MESH" else obj.type
+            local_rule = "LOCALIZED_MESH_DATA" if obj.type == "MESH" else "LOCALIZED_GEOMETRY_DATA"
             expected_src = (
                 matched_asset[1].get("active_library_path", olib.filepath if olib else "")
                 if matched_asset
@@ -651,10 +754,10 @@ def validate_open_scene(
                 _add_failure(
                     failures,
                     failing_object=f"{obj.name} (data={me.name})",
-                    datablock_type="MESH",
-                    expected_source=expected_src,
-                    observed_source=f"local Mesh datablock in {scene_file.name if scene_file else '<unsaved>'}",
-                    rule_violated="LOCALIZED_MESH_DATA",
+                datablock_type=data_kind,
+                expected_source=expected_src,
+                observed_source=f"local {data_kind} datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                rule_violated=local_rule,
                     repair_required=f"Restore linked Mesh datablock on '{obj.name}' from '{expected_src}' via library override resync or re-link.",
                 )
             elif dmode == "override":
@@ -701,6 +804,44 @@ def validate_open_scene(
                         repair_required=f"Relink Mesh '{me.name}' from '{expected_src}'.",
                     )
 
+            # An override must keep the data that its linked reference uses.
+            # A different registered master is still the wrong source.
+            if omode == "override" and getattr(obj, "override_library", None) is not None and dmode != "local":
+                ref = obj.override_library.reference
+                ref_data = getattr(ref, "data", None) if ref is not None else None
+                if ref_data is not None:
+                    same_data = me == ref_data
+                    data_ov = getattr(me, "override_library", None)
+                    if not same_data and data_ov is not None and getattr(data_ov, "reference", None) == ref_data:
+                        same_data = True
+                    if not same_data:
+                        ref_lib = getattr(ref_data, "library", None)
+                        cur_lib = dlib
+                        same_lib = (ref_lib is None and cur_lib is None) or (
+                            ref_lib is not None and cur_lib is not None and ref_lib.name == cur_lib.name
+                        )
+                        same_name = strip_blender_suffix(me.name) == strip_blender_suffix(ref_data.name)
+                        if not (same_lib and same_name):
+                            _add_failure(
+                                failures,
+                                failing_object=f"{obj.name} (data={me.name})",
+                                datablock_type=data_kind,
+                                expected_source=f"{ref_data.name} from {ref_lib.filepath if ref_lib else expected_src}",
+                                observed_source=f"{me.name} from {cur_lib.filepath if cur_lib else 'local'}",
+                                rule_violated="WRONG_MESH_SOURCE" if obj.type == "MESH" else "WRONG_GEOMETRY_SOURCE",
+                                repair_required=f"Restore the data datablock that '{obj.name}' uses in its linked master instead of '{me.name}'.",
+                            )
+
+            # Drivers on the object and its datablock (rig controls, constraints, transforms)
+            for drv_label, drv_block in ((obj.name, obj), (f"{obj.name}.data", me)):
+                _audit_block_drivers(
+                    drv_block,
+                    drv_label,
+                    expected_src,
+                    failures,
+                    matched_asset,
+                )
+
             # Validate shape keys & drivers on this mesh
             sk = getattr(me, "shape_keys", None)
             if sk is not None:
@@ -708,7 +849,7 @@ def validate_open_scene(
                 found_driver_paths: set[str] = set()
                 if ad and ad.drivers:
                     for fcurve in ad.drivers:
-                        found_driver_paths.add(fcurve.data_path)
+                        found_driver_paths.add(_driver_identity(fcurve))
                         drv = fcurve.driver
                         broken_reason = None
                         if not fcurve.is_valid or not drv.is_valid:
@@ -742,7 +883,7 @@ def validate_open_scene(
                     sig_drivers = matched_asset[1].get("signature", {}).get("drivers", {})
                     base_me = strip_blender_suffix(me.name)
                     for exp_dp in sig_drivers.get(base_me, []):
-                        if exp_dp not in found_driver_paths:
+                        if not _driver_present(exp_dp, found_driver_paths):
                             _add_failure(
                                 failures,
                                 failing_object=f"{obj.name}.{me.name}.{exp_dp}",
@@ -756,6 +897,13 @@ def validate_open_scene(
 
         elif obj.type == "ARMATURE" and obj.data is not None:
             arm = obj.data
+            arm_expected = (
+                matched_asset[1].get("active_library_path", olib.filepath if olib else "")
+                if matched_asset
+                else (olib.filepath if olib else "approved master library")
+            )
+            for drv_label, drv_block in ((obj.name, obj), (f"{obj.name}.data", arm)):
+                _audit_block_drivers(drv_block, drv_label, arm_expected, failures, matched_asset)
             alib, amode = _origin_library(arm)
             if amode == "local":
                 expected_src = (
@@ -772,6 +920,15 @@ def validate_open_scene(
                     rule_violated="LOCALIZED_ARMATURE_DATA",
                     repair_required=f"Restore linked Armature datablock on '{obj.name}' from '{expected_src}'.",
                 )
+        elif omode in ("linked", "override"):
+            other_expected = (
+                matched_asset[1].get("active_library_path", olib.filepath if olib else "")
+                if matched_asset
+                else (olib.filepath if olib else "approved master library")
+            )
+            _audit_block_drivers(obj, obj.name, other_expected, failures, matched_asset)
+            if obj.data is not None:
+                _audit_block_drivers(obj.data, f"{obj.name}.data", other_expected, failures, matched_asset)
 
     passed = len(failures) == 0
     return {
