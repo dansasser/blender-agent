@@ -89,14 +89,17 @@ if len(args) > 5:
             lib.filepath = "//" + Path(os.path.relpath(target, snapshot_dir)).as_posix()
             if target.is_file():
                 lib.reload()
-            elif not lib.is_missing:
-                raise RuntimeError(
-                    f"Candidate library could not be resolved from its original directory: {raw} ({target})"
-                )
-            elif Path(os.path.join(snapshot_dir, raw[2:])).is_file():
-                raise RuntimeError(
-                    f"Candidate library could not be resolved from its original directory: {raw} ({target})"
-                )
+        if links:
+            # Reopen a separate inspection copy so nested libraries and their
+            # overrides load together. Preserve the exact publication snapshot.
+            inspection_copy = Path(out_path).parent / "inspection_snapshot.blend"
+            bpy.ops.wm.save_as_mainfile(
+                filepath=str(inspection_copy),
+                relative_remap=True,
+                compress=False,
+                copy=True,
+            )
+            bpy.ops.wm.open_mainfile(filepath=str(inspection_copy))
 
 if tools_dir not in sys.path:
     sys.path.insert(0, tools_dir)
@@ -466,31 +469,78 @@ for lib in bpy.data.libraries:
     if not Path(original_abs).is_file():
         missing.append({"kind": "library", "name": lib.name, "expected": original_abs})
 
-def rebase_id_paths(blocks, kind):
-    for block in blocks:
-        if getattr(block, "library", None) is not None:
-            continue
-        if getattr(block, "packed_file", None) is not None:
-            continue
-        raw = getattr(block, "filepath", "") or ""
-        new_fp, original_abs = rebase_raw(raw)
-        if original_abs is None:
-            continue
-        if new_fp != raw:
-            changed.append({"kind": kind, "name": block.name, "from": raw, "to": new_fp})
-            block.filepath = new_fp
-        if not Path(original_abs).is_file():
-            missing.append({"kind": kind, "name": block.name, "expected": original_abs})
+MEDIA = [
+    (bpy.data.images, "image"),
+    (getattr(bpy.data, "movieclips", []), "movieclip"),
+    (getattr(bpy.data, "sounds", []), "sound"),
+    (getattr(bpy.data, "fonts", []), "font"),
+    (getattr(bpy.data, "cache_files", []), "cache_file"),
+    (getattr(bpy.data, "volumes", []), "volume"),
+    (getattr(bpy.data, "texts", []), "text"),
+]
 
-rebase_id_paths(bpy.data.images, "image")
-rebase_id_paths(getattr(bpy.data, "movieclips", []), "movieclip")
-rebase_id_paths(getattr(bpy.data, "sounds", []), "sound")
-rebase_id_paths(getattr(bpy.data, "fonts", []), "font")
+def media_is_packed(block):
+    if getattr(block, "packed_file", None) is not None:
+        return True
+    packed = getattr(block, "packed_files", None)
+    if packed is not None and len(packed) > 0:
+        # Tiled images store packing separately for each tile.
+        tiles = getattr(block, "tiles", None)
+        if getattr(block, "source", None) != "TILED" or tiles is None or len(packed) >= len(tiles):
+            return True
+    return False
+
+def external_media():
+    for blocks, kind in MEDIA:
+        for block in blocks:
+            if getattr(block, "library", None) is not None:
+                continue
+            if media_is_packed(block):
+                continue
+            raw = getattr(block, "filepath", "") or ""
+            if raw.startswith("//"):
+                yield block, kind, raw
+
+def media_paths(block, path):
+    text = str(path)
+    if isinstance(block, bpy.types.Image) and getattr(block, "source", None) == "TILED":
+        result = []
+        for tile in block.tiles:
+            number = tile.number
+            if "<UDIM>" in text or "%(UDIM)d" in text:
+                result.append(Path(text.replace("<UDIM>", str(number)).replace("%(UDIM)d", str(number))))
+            elif "<UVTILE>" in text or "%(UVTILE)s" in text:
+                u = (number - 1001) % 10 + 1
+                v = (number - 1001) // 10 + 1
+                tile_name = f"u{u}_v{v}"
+                result.append(Path(text.replace("<UVTILE>", tile_name).replace("%(UVTILE)s", tile_name)))
+        if result:
+            return result
+    return [path]
+
+for block, kind, raw in list(external_media()):
+    new_fp, original_abs = rebase_raw(raw)
+    if original_abs is None:
+        continue
+    if new_fp != raw:
+        changed.append({"kind": kind, "name": block.name, "from": raw, "to": new_fp})
+        block.filepath = new_fp
+    for target in media_paths(block, Path(original_abs)):
+        if not target.is_file():
+            missing.append({"kind": kind, "name": block.name, "expected": str(target)})
 
 stamp = len(args) > 3 and args[3] == "stamp"
 if stamp:
     import uuid
-    marker = "BLENDERBOT_PUBLICATION_" + uuid.uuid4().hex
+    token = uuid.uuid4().hex
+    marker = "BLENDERBOT_PUBLICATION_" + token
+    if not len(bpy.data.scenes):
+        raise RuntimeError("Cannot publish a master without a scene")
+    owner_scenes = [scene for scene in bpy.data.scenes if scene.library is None]
+    if not owner_scenes:
+        raise RuntimeError("Cannot publish a master without a local scene")
+    for scene in owner_scenes:
+        scene["_blenderbot_publication_owner"] = "BLENDERBOT_PUBLICATION_OWNER_" + token
     for block in bpy.data.all_ids:
         if getattr(block, "library", None) is not None or getattr(block, "override_library", None) is not None:
             continue
@@ -519,6 +569,15 @@ for lib in bpy.data.libraries:
     resolved = Path(bpy.path.abspath(raw)).resolve()
     if not resolved.is_file() or getattr(lib, "is_missing", False):
         unresolved.append({"kind": "library", "name": lib.name, "filepath": raw, "resolved": str(resolved)})
+
+# MEDIA collections refer to the reopened file through bpy.data.
+for block, kind, raw in external_media():
+    resolved = Path(bpy.path.abspath(raw)).resolve()
+    for target in media_paths(block, resolved):
+        if not target.is_file():
+            item = {"kind": kind, "name": block.name, "expected": str(target)}
+            if item not in missing:
+                missing.append(item)
 
 out_path.write_text(json.dumps({"changed": changed, "missing_targets": missing, "unresolved": unresolved}, indent=2), encoding="utf-8")
 """
@@ -563,6 +622,10 @@ def _verify_candidate_snapshot(snapshot: Path, expected_sha: str) -> None:
         raise RuntimeError("Candidate snapshot changed after inspection; nothing was published. Retry.")
 
 
+class MissingExternalDependencies(RuntimeError):
+    pass
+
+
 def _install_master_copy(blender_exe: str, src: Path, dest: Path, *, original_source: Path | None = None) -> None:
     """Copy src to a sibling temporary file, rebase it, then publish with os.replace.
 
@@ -582,30 +645,39 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path, *, original_so
     shutil.copy2(src, tmp)
     try:
         stamp_active = dest.name.endswith("_approved.blend")
-        if origin.parent.resolve() != dest.parent.resolve() or stamp_active:
-            with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
-                helper = Path(tmpdir) / "rebase.py"
-                out_json = Path(tmpdir) / "rebase.json"
-                helper.write_text(_REBASE_HELPER, encoding="utf-8")
-                cmd = [
-                    blender_exe, "-b", "--factory-startup",
-                    "--python", str(helper), "--",
-                    str(tmp.resolve()), str(origin.parent.resolve()), str(out_json),
-                    "stamp" if stamp_active else "no-stamp",
-                ]
-                proc = subprocess.run(cmd, capture_output=True, text=True)
-                if proc.returncode != 0 or not out_json.is_file():
-                    raise RuntimeError(f"Failed to rebase relative dependencies for {dest} (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
-                report = json.loads(out_json.read_text(encoding="utf-8"))
-                if report.get("unresolved"):
-                    raise RuntimeError(
-                        "Relative dependencies did not resolve after copying master to "
-                        + str(dest) + ": " + json.dumps(report["unresolved"])
-                    )
+        with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
+            helper = Path(tmpdir) / "rebase.py"
+            out_json = Path(tmpdir) / "rebase.json"
+            helper.write_text(_REBASE_HELPER, encoding="utf-8")
+            cmd = [
+                blender_exe, "-b", "--factory-startup",
+                "--python", str(helper), "--",
+                str(tmp.resolve()), str(origin.parent.resolve()), str(out_json),
+                "stamp" if stamp_active else "no-stamp",
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            if proc.returncode != 0 or not out_json.is_file():
+                raise RuntimeError(f"Failed to rebase relative dependencies for {dest} (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+            report = json.loads(out_json.read_text(encoding="utf-8"))
+            if report.get("missing_targets"):
+                raise MissingExternalDependencies(
+                    "Cannot publish master to " + str(dest)
+                    + ": external dependencies are missing: "
+                    + json.dumps(report["missing_targets"])
+                )
+            if report.get("unresolved"):
+                raise RuntimeError(
+                    "Relative dependencies did not resolve after copying master to "
+                    + str(dest) + ": " + json.dumps(report["unresolved"])
+                )
         os.replace(tmp, dest)
     finally:
         if tmp.exists():
             tmp.unlink()
+        # Blender writes numbered backups when it saves over the temporary copy.
+        for backup_file in tmp.parent.glob(tmp.name + "[0-9]*"):
+            if backup_file.is_file() and backup_file.name[len(tmp.name):].isdigit():
+                backup_file.unlink()
 
 
 def _atomic_copy(src: Path, dst: Path) -> None:
@@ -1114,4 +1186,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except MissingExternalDependencies as exc:
+        print(json.dumps({"ok": False, "blocked": True, "error": str(exc)}, indent=2))
+        raise SystemExit(2)

@@ -505,6 +505,7 @@ def _asset_collection_copies(col, owner_info: dict[str, Any]) -> bool:
 
 _PUBLICATION_KEY = "_blenderbot_publication"
 _PUBLICATION_RE = re.compile(rb"BLENDERBOT_PUBLICATION_[0-9a-f]{32}")
+_PUBLICATION_OWNER_RE = re.compile(rb"BLENDERBOT_PUBLICATION_OWNER_([0-9a-f]{32})")
 _disk_publication_cache: dict[tuple[str, str], str | None] = {}
 
 
@@ -523,9 +524,19 @@ def _disk_publication(path: Path, sha: str) -> str | None:
         import gzip
         raw = gzip.decompress(raw)
     markers = set(_PUBLICATION_RE.findall(raw))
-    marker = next(iter(markers)).decode("ascii") if len(markers) == 1 else None
-    if len(markers) > 1:
+    owners = set(_PUBLICATION_OWNER_RE.findall(raw))
+    if len(owners) > 1:
         raise ValueError(f"Master contains multiple publication markers: {path}")
+    if owners:
+        # The file's own scenes record its publication. Other markers in the file
+        # can belong to nested assets that this master overrides.
+        owner = next(iter(owners)).decode("ascii")
+        marker = "BLENDERBOT_PUBLICATION_" + owner
+    else:
+        # Masters published before owner records existed.
+        marker = next(iter(markers)).decode("ascii") if len(markers) == 1 else None
+        if len(markers) > 1:
+            raise ValueError(f"Master contains multiple publication markers: {path}")
     if len(_disk_publication_cache) > 128:
         _disk_publication_cache.clear()
     _disk_publication_cache[cache_key] = marker
@@ -539,12 +550,28 @@ def _loaded_publications(lib) -> set[str | None]:
     groups = [blocks] if blocks is not None else [
         bpy.data.collections, bpy.data.objects, bpy.data.materials, bpy.data.meshes
     ]
+    # Overrides inherit publication markers from the assets they reference.
+    # Their shape keys can inherit those markers as well.
+    inherited_keys: set[int] = set()
+    for geometry_type in ("meshes", "curves", "lattices"):
+        for geometry in getattr(bpy.data, geometry_type, []):
+            if getattr(geometry, "override_library", None) is not None:
+                key = getattr(geometry, "shape_keys", None)
+                if key is not None:
+                    inherited_keys.add(key.as_pointer())
+
     for group in groups:
         for block in group:
             source = getattr(block, "library", None)
             if source is None or source != lib:
                 continue
             if getattr(block, "is_embedded_data", False):
+                continue
+            if isinstance(block, getattr(bpy.types, "Scene", ())):
+                continue
+            if getattr(block, "override_library", None) is not None:
+                continue
+            if block.as_pointer() in inherited_keys:
                 continue
             try:
                 value = block.get(_PUBLICATION_KEY)
@@ -848,6 +875,23 @@ def validate_open_scene(
             elif clib is not None:
                 linfo = lib_status.get(clib.name, {})
                 lib_aid = linfo.get("asset_id")
+                # An approved containing master can store a Library Override of
+                # another approved master. Follow its reference to the owning library.
+                override = getattr(col, "override_library", None)
+                if lib_aid is not None and lib_aid not in owner_ids and override is not None:
+                    seen = {col.as_pointer()}
+                    ref = getattr(override, "reference", None)
+                    while ref is not None and ref.as_pointer() not in seen:
+                        seen.add(ref.as_pointer())
+                        ref_override = getattr(ref, "override_library", None)
+                        ref_lib = getattr(ref, "library", None)
+                        if ref_override is None:
+                            if ref_lib is not None:
+                                ref_aid = lib_status.get(ref_lib.name, {}).get("asset_id")
+                                if ref_aid in owner_ids:
+                                    lib_aid = ref_aid
+                            break
+                        ref = getattr(ref_override, "reference", None)
                 # Resolve by the originating library. A shared collection name is not a violation
                 # when that library is one of the registered owners of the name.
                 if lib_aid not in owner_ids:
