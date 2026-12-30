@@ -143,7 +143,7 @@
     "templates/project/production-registry.json": "1c6ed22dc46567062f299cdda176484acd7d03d8df3d55f90113df3d326a63ed",
     "tests/ownership_fixtures/run_proof.py": "de75b2571e5878e65032670f51466f48bff0ffaadf4525a0d83dea1102e0f734",
     "tools/agent.py": "b2adaa1852d68e51257f1eb14b7bb7c25d04478488f9d5d8b47f88096565b300",
-    "tools/ownership.py": "5a9b4e96a94afbe4d133a343b99be0b54dea5794888615daf67b77687dfe3f25",
+    "tools/ownership.py": "bbd6b9730d64a86f66569f38cd64e209a76b82ae867978e83573421517e28ffb",
     "workspace/ROLE.md": "0147c02cc78444901ea5e293e253340462a9bb492e0da5886a2e3a55be0a75c4",
     "workspace/SECURITY.md": "b41f1bf2e0b0873bd160e2b257b86e7c4f903a183ac15b5910d00252797cab4b",
     "workspace/SOUL.md": "58e2fb99c6527b0ea941820e22c09f14eff4a0ccbd9d56c62c55f7b86348f7d5",

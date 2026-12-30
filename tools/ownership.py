@@ -432,6 +432,63 @@ def _audit_block_drivers(block, label, expected_src, failures, matched_asset) ->
             )
 
 
+def _same_reference_data(current: Any, expected: Any) -> bool:
+    """True when current is expected, or a chain of overrides of that exact datablock."""
+    seen: set[int] = set()
+    while current is not None:
+        if current == expected:
+            return True
+        ptr = current.as_pointer()
+        if ptr in seen:
+            return False
+        seen.add(ptr)
+        ov = getattr(current, "override_library", None)
+        current = getattr(ov, "reference", None) if ov is not None else None
+    return expected is None
+
+
+def _data_source(block: Any) -> str:
+    if block is None:
+        return "<none>"
+    lib, mode = _origin_library(block)
+    source = lib.filepath if lib is not None else "local"
+    return f"{block.name} from {source} ({mode})"
+
+
+def _asset_collection_copies(col, owner_info: dict[str, Any]) -> bool:
+    """Detect an appended copy inside an asset master from its local contents.
+
+    A shared collection name alone does not make two independently authored
+    asset masters duplicates.
+    """
+    sig = owner_info.get("signature", {})
+    expected_objects = {strip_blender_suffix(n) for n in sig.get("objects", [])}
+    expected_meshes = {strip_blender_suffix(n) for n in sig.get("meshes", [])}
+    if not expected_objects:
+        return False
+    local_objects = [o for o in col.all_objects if _origin_library(o)[1] == "local"]
+    if not local_objects:
+        return False
+    matched = [
+        o for o in local_objects
+        if strip_blender_suffix(o.name) in expected_objects
+        and (
+            o.type != "MESH"
+            or o.data is None
+            or not expected_meshes
+            or strip_blender_suffix(o.data.name) in expected_meshes
+        )
+    ]
+    if not matched:
+        return False
+    matched_names = {strip_blender_suffix(o.name) for o in matched}
+    all_local = expected_objects.issubset(matched_names)
+    mostly_matching = len(matched) == len(local_objects) and (
+        len(expected_objects) == 1 or len(matched_names) >= 2
+    )
+    return all_local or mostly_matching
+
+
 def validate_open_scene(
     registry_path: str | Path | None = None,
     *,
@@ -606,6 +663,44 @@ def validate_open_scene(
         owners = col_name_to_asset.get(base_col, [])
         if owners:
             owner_ids = {aid for aid, _ in owners}
+            if scene_role == "asset" and asset_id is not None and cmode == "local":
+                # Independent asset masters may reuse collection names. Reject only
+                # local collections whose contents duplicate another registered asset.
+                own_info = assets.get(asset_id)
+                own_collection = (
+                    own_info is not None
+                    and own_info.get("collection_name") == base_col
+                )
+                for other_id, other_info in owners:
+                    if other_id == asset_id or not _asset_collection_copies(col, other_info):
+                        continue
+                    # An already registered independent asset may legitimately keep
+                    # its own collection even when another asset has similar contents.
+                    if own_collection:
+                        own_sig = own_info.get("signature", {})
+                        own_objects = {strip_blender_suffix(n) for n in own_sig.get("objects", [])}
+                        local_names = {
+                            strip_blender_suffix(o.name)
+                            for o in col.all_objects
+                            if _origin_library(o)[1] == "local"
+                        }
+                        other_objects = {
+                            strip_blender_suffix(n)
+                            for n in other_info.get("signature", {}).get("objects", [])
+                        }
+                        if local_names.issubset(own_objects) and not own_objects == other_objects:
+                            continue
+                    _add_failure(
+                        failures,
+                        failing_object=col.name,
+                        datablock_type="COLLECTION",
+                        expected_source=other_info.get("active_library_path", ""),
+                        observed_source=f"local collection in {scene_file.name if scene_file else '<unsaved>'} containing objects from '{other_id}'",
+                        rule_violated="APPENDED_ASSET_COLLECTION",
+                        repair_required=f"Delete local collection '{col.name}' and link '{other_info.get('collection_name')}' from '{other_info.get('active_library_path')}' via place_asset.py.",
+                    )
+                    break
+                continue
             if scene_role == "asset" and asset_id in owner_ids:
                 continue
             aid, ainfo = owners[0]
@@ -739,6 +834,47 @@ def validate_open_scene(
                 repair_required=f"Relink '{obj.name}' from canonical master '{ainfo.get('active_library_path')}' instead of '{olib.filepath}'.",
             )
 
+        # Every overridden object must retain the data of its own linked reference.
+        # Another registered master is approved, but it is still the wrong source.
+        if omode == "override":
+            ov_ref = obj.override_library.reference
+            if ov_ref is None:
+                _add_failure(
+                    failures,
+                    failing_object=obj.name,
+                    datablock_type="OBJECT",
+                    expected_source="Linked reference object from an approved master",
+                    observed_source="library override has no reference",
+                    rule_violated="BROKEN_OBJECT_OVERRIDE",
+                    repair_required=f"Resync or re-link the library override '{obj.name}'.",
+                )
+            else:
+                current_data = getattr(obj, "data", None)
+                reference_data = getattr(ov_ref, "data", None)
+                if not _same_reference_data(current_data, reference_data):
+                    _, current_mode = _origin_library(current_data)
+                    # Existing geometry and armature checks already report localized data.
+                    already_reported = current_data is not None and current_mode == "local" and (
+                        obj.type in _GEOMETRY_TYPES or obj.type == "ARMATURE"
+                    )
+                    if not already_reported:
+                        rule = "WRONG_OBJECT_DATA_SOURCE"
+                        if obj.type == "MESH":
+                            rule = "WRONG_MESH_SOURCE"
+                        elif obj.type in _GEOMETRY_TYPES:
+                            rule = "WRONG_GEOMETRY_SOURCE"
+                        elif obj.type == "ARMATURE":
+                            rule = "WRONG_ARMATURE_SOURCE"
+                        _add_failure(
+                            failures,
+                            failing_object=f"{obj.name} (data={current_data.name if current_data is not None else '<none>'})",
+                            datablock_type=obj.type,
+                            expected_source=_data_source(reference_data),
+                            observed_source=_data_source(current_data),
+                            rule_violated=rule,
+                            repair_required=f"Restore the data datablock that '{obj.name}' uses in its linked master.",
+                        )
+
         # Verify obj.data provenance (mesh and other geometry datablocks / Armature)
         if obj.type in _GEOMETRY_TYPES and obj.data is not None:
             me = obj.data
@@ -803,34 +939,6 @@ def validate_open_scene(
                         rule_violated="NON_MASTER_MESH_SOURCE",
                         repair_required=f"Relink Mesh '{me.name}' from '{expected_src}'.",
                     )
-
-            # An override must keep the data that its linked reference uses.
-            # A different registered master is still the wrong source.
-            if omode == "override" and getattr(obj, "override_library", None) is not None and dmode != "local":
-                ref = obj.override_library.reference
-                ref_data = getattr(ref, "data", None) if ref is not None else None
-                if ref_data is not None:
-                    same_data = me == ref_data
-                    data_ov = getattr(me, "override_library", None)
-                    if not same_data and data_ov is not None and getattr(data_ov, "reference", None) == ref_data:
-                        same_data = True
-                    if not same_data:
-                        ref_lib = getattr(ref_data, "library", None)
-                        cur_lib = dlib
-                        same_lib = (ref_lib is None and cur_lib is None) or (
-                            ref_lib is not None and cur_lib is not None and ref_lib.name == cur_lib.name
-                        )
-                        same_name = strip_blender_suffix(me.name) == strip_blender_suffix(ref_data.name)
-                        if not (same_lib and same_name):
-                            _add_failure(
-                                failures,
-                                failing_object=f"{obj.name} (data={me.name})",
-                                datablock_type=data_kind,
-                                expected_source=f"{ref_data.name} from {ref_lib.filepath if ref_lib else expected_src}",
-                                observed_source=f"{me.name} from {cur_lib.filepath if cur_lib else 'local'}",
-                                rule_violated="WRONG_MESH_SOURCE" if obj.type == "MESH" else "WRONG_GEOMETRY_SOURCE",
-                                repair_required=f"Restore the data datablock that '{obj.name}' uses in its linked master instead of '{me.name}'.",
-                            )
 
             # Drivers on the object and its datablock (rig controls, constraints, transforms)
             for drv_label, drv_block in ((obj.name, obj), (f"{obj.name}.data", me)):
