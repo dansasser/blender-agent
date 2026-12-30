@@ -15,8 +15,36 @@ import sys
 
 import bpy
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-TOOLS_DIR = REPO_ROOT / "tools"
+
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#") or " " in token:
+                    continue
+                pkg = Path(token)
+                if not pkg.is_absolute():
+                    pkg = (parent / token).resolve()
+                if (pkg / "tools" / "ownership.py").is_file():
+                    return pkg / "tools"
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
+REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
@@ -42,6 +70,19 @@ def _apply_transform(obj, location, rotation_deg) -> None:
         obj.location = tuple(location)
     if rotation_deg is not None:
         obj.rotation_euler = tuple(math.radians(a) for a in rotation_deg)
+
+
+def _offset_roots(roots, location, rotation_deg) -> None:
+    """Move every hierarchy root by the same placement delta so part spacing stays intact."""
+    from mathutils import Euler, Vector
+    delta = Vector(location) if location is not None else Vector((0.0, 0.0, 0.0))
+    rot = Euler(tuple(math.radians(a) for a in rotation_deg), "XYZ") if rotation_deg is not None else None
+    for root in roots:
+        if rot is not None:
+            root.location = rot.to_matrix() @ Vector(root.location)
+            root.rotation_euler.rotate(rot)
+        if location is not None:
+            root.location = Vector(root.location) + delta
 
 
 def place_asset(
@@ -107,12 +148,10 @@ def place_asset(
         # Ensure the raw linked collection is not double-linked alongside the overridden hierarchy
         if linked_col.name in bpy.context.scene.collection.children and linked_col != ov_col:
             bpy.context.scene.collection.children.unlink(linked_col)
-        roots = [o for o in ov_col.all_objects if o.type == "ARMATURE"]
-        if not roots:
-            roots = [o for o in ov_col.all_objects if o.parent is None]
-        for root in roots:
-            _apply_transform(root, location, rotation_deg)
-            placed_names.append(root.name)
+        members = set(ov_col.all_objects)
+        roots = [o for o in ov_col.all_objects if o.parent is None or o.parent not in members]
+        _offset_roots(roots, location, rotation_deg)
+        placed_names.extend(root.name for root in roots)
     elif instance_name or location is not None or rotation_deg is not None:
         inst = bpy.data.objects.new(instance_name or f"{col_name}_Instance", None)
         inst.instance_type = "COLLECTION"
@@ -132,6 +171,9 @@ def place_asset(
 
     # Register scene dependency in production-registry.json
     scene_rel = ownership._rel_posix(scene_path, project_root)
+    registry_guard = ownership.registry_lock(reg_file)
+    registry_guard.__enter__()
+    reg_file, reg = ownership.load_registry(reg_file)
     scenes = reg.setdefault("scenes", {})
     s_entry = scenes.setdefault(scene_rel, {"role": scene_role, "linked_assets": []})
     s_entry["role"] = scene_role
@@ -141,6 +183,7 @@ def place_asset(
     linked.update(report.get("asset_revisions", {}).keys())
     s_entry["linked_assets"] = sorted(linked)
     ownership.save_registry(reg_file, reg)
+    registry_guard.__exit__(None, None, None)
 
     reload_ok = None
     if verify_reload:

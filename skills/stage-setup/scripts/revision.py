@@ -1,6 +1,7 @@
 """Frame-zero revision checks. Import beside stage_tools in Blender."""
 from contextlib import contextmanager
 import bpy
+import stage_tools
 from stage_tools import snapshot, differences
 
 def capture():

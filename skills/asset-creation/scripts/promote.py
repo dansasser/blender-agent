@@ -22,8 +22,36 @@ import sys
 import tempfile
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-TOOLS_DIR = REPO_ROOT / "tools"
+
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#") or " " in token:
+                    continue
+                pkg = Path(token)
+                if not pkg.is_absolute():
+                    pkg = (parent / token).resolve()
+                if (pkg / "tools" / "ownership.py").is_file():
+                    return pkg / "tools"
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
+REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
@@ -54,6 +82,7 @@ sig = {
     "armatures": {},
     "shape_keys": {},
     "drivers": {},
+    "object_drivers": {},
     "broken_drivers": [],
     "materials": [],
 }
@@ -90,6 +119,23 @@ if col is not None:
             bones = sorted(b.name for b in o.data.bones)
             cprops = sorted(k for k in o.keys() if k != "_RNA_UI")
             sig["armatures"][o.name] = {"bones": bones, "custom_properties": cprops}
+        for label, block in ((o.name, o), (f"{o.name}.data", o.data)):
+            if block is None:
+                continue
+            ad = getattr(block, "animation_data", None)
+            if not ad or not ad.drivers:
+                continue
+            dpaths = []
+            for fc in ad.drivers:
+                dpaths.append(fc.data_path)
+                if not fc.is_valid or not fc.driver.is_valid:
+                    sig["broken_drivers"].append(f"{label}.{fc.data_path}: invalid driver")
+                else:
+                    for v in fc.driver.variables:
+                        for t in v.targets:
+                            if t.id is None:
+                                sig["broken_drivers"].append(f"{label}.{fc.data_path}: missing target id")
+            sig["object_drivers"][label] = sorted(dpaths)
     sig["meshes"] = sorted(sig["meshes"])
     sig["materials"] = sorted(mats)
 else:
@@ -223,6 +269,19 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                 "migration_required": f"Shape keys removed on '{me_name}': {missing_keys}.",
             })
 
+    cur_obj_drv = current_sig.get("object_drivers", {})
+    cand_obj_drv = candidate_sig.get("object_drivers", {})
+    for label, dpaths in cur_obj_drv.items():
+        missing_d = sorted(set(dpaths) - set(cand_obj_drv.get(label, [])))
+        if missing_d:
+            issues.append({
+                "kind": "REMOVED_OBJECT_DRIVERS",
+                "owner": label,
+                "expected": missing_d,
+                "observed": cand_obj_drv.get(label, []),
+                "migration_required": f"Object/armature drivers removed on '{label}': {missing_d}.",
+            })
+
     cur_drv = current_sig.get("drivers", {})
     cand_drv = candidate_sig.get("drivers", {})
     for me_name, dpaths in cur_drv.items():
@@ -247,6 +306,113 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
             })
 
     return {"compatible": len(issues) == 0, "issue_count": len(issues), "issues": issues}
+
+
+
+_REBASE_HELPER = r"""
+import bpy, json, os, sys
+from pathlib import Path
+
+args = sys.argv[sys.argv.index("--") + 1:]
+dest = Path(args[0]).resolve()
+source_dir = Path(args[1]).resolve()
+out_path = Path(args[2])
+
+def rebase_raw(raw):
+    if not raw or not raw.startswith("//"):
+        return raw, None
+    original_abs = (source_dir / raw[2:]).resolve()
+    new_rel = os.path.relpath(original_abs, dest.parent)
+    return "//" + Path(new_rel).as_posix(), str(original_abs)
+
+changed = []
+missing = []
+bpy.ops.wm.open_mainfile(filepath=str(dest))
+
+for lib in bpy.data.libraries:
+    if getattr(lib, "parent", None) is not None:
+        continue
+    new_fp, original_abs = rebase_raw(lib.filepath or "")
+    if original_abs is None:
+        continue
+    if new_fp != lib.filepath:
+        changed.append({"kind": "library", "name": lib.name, "from": lib.filepath, "to": new_fp})
+        lib.filepath = new_fp
+    if not Path(original_abs).is_file():
+        missing.append({"kind": "library", "name": lib.name, "expected": original_abs})
+
+def rebase_id_paths(blocks, kind):
+    for block in blocks:
+        if getattr(block, "library", None) is not None:
+            continue
+        if getattr(block, "packed_file", None) is not None:
+            continue
+        raw = getattr(block, "filepath", "") or ""
+        new_fp, original_abs = rebase_raw(raw)
+        if original_abs is None:
+            continue
+        if new_fp != raw:
+            changed.append({"kind": kind, "name": block.name, "from": raw, "to": new_fp})
+            block.filepath = new_fp
+        if not Path(original_abs).is_file():
+            missing.append({"kind": kind, "name": block.name, "expected": original_abs})
+
+rebase_id_paths(bpy.data.images, "image")
+rebase_id_paths(getattr(bpy.data, "movieclips", []), "movieclip")
+rebase_id_paths(getattr(bpy.data, "sounds", []), "sound")
+rebase_id_paths(getattr(bpy.data, "fonts", []), "font")
+
+if changed:
+    bpy.ops.wm.save_as_mainfile(filepath=str(dest))
+
+# Re-open and confirm every direct relative dependency resolves to the original absolute target.
+bpy.ops.wm.open_mainfile(filepath=str(dest))
+unresolved = []
+for lib in bpy.data.libraries:
+    if getattr(lib, "parent", None) is not None:
+        continue
+    raw = lib.filepath or ""
+    if not raw.startswith("//"):
+        continue
+    resolved = Path(bpy.path.abspath(raw)).resolve()
+    if not resolved.is_file() or getattr(lib, "is_missing", False):
+        unresolved.append({"kind": "library", "name": lib.name, "filepath": raw, "resolved": str(resolved)})
+
+out_path.write_text(json.dumps({"changed": changed, "missing_targets": missing, "unresolved": unresolved}, indent=2), encoding="utf-8")
+"""
+
+
+def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
+    """Copy src to dest and rebase direct relative dependencies for dest's directory.
+
+    A byte copy keeps // paths relative to the source directory. Releases live in
+    releases/, one level below the active master, so those paths must be rewritten
+    to keep pointing at the same files. Indirect libraries stay relative to their
+    parent library and are not rewritten.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.resolve() != dest.resolve():
+        shutil.copy2(src, dest)
+    if src.parent.resolve() == dest.parent.resolve():
+        return
+    with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
+        helper = Path(tmpdir) / "rebase.py"
+        out_json = Path(tmpdir) / "rebase.json"
+        helper.write_text(_REBASE_HELPER, encoding="utf-8")
+        cmd = [
+            blender_exe, "-b", "--factory-startup",
+            "--python", str(helper), "--",
+            str(dest.resolve()), str(src.parent.resolve()), str(out_json),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0 or not out_json.is_file():
+            raise RuntimeError(f"Failed to rebase relative dependencies for {dest} (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+        report = json.loads(out_json.read_text(encoding="utf-8"))
+        if report.get("unresolved"):
+            raise RuntimeError(
+                "Relative dependencies did not resolve after copying master to "
+                + str(dest) + ": " + json.dumps(report["unresolved"])
+            )
 
 
 def _atomic_copy(src: Path, dst: Path) -> None:
@@ -290,6 +456,30 @@ def _verify_dependents(blender_exe: str, reg_file: Path, reg: dict[str, Any], as
     return results
 
 
+
+def _publish_with_recovery(active_file: Path, rel_file: Path | None, publish, commit):
+    """Keep the previous active master until the registry commit succeeds."""
+    backup = None
+    if active_file.exists():
+        backup = active_file.with_suffix(active_file.suffix + ".bak")
+        shutil.copy2(active_file, backup)
+    rel_existed = bool(rel_file and rel_file.exists())
+    try:
+        publish()
+        commit()
+    except Exception:
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        elif active_file.exists() and backup is None:
+            active_file.unlink()
+        if rel_file and rel_file.exists() and not rel_existed:
+            rel_file.unlink()
+        raise
+    finally:
+        if backup and backup.exists():
+            backup.unlink()
+
+
 def cmd_register(args: argparse.Namespace) -> int:
     reg_file, reg = ownership.load_registry(args.registry)
     project_root = reg_file.parent
@@ -303,6 +493,12 @@ def cmd_register(args: argparse.Namespace) -> int:
     col_name = args.collection
     rev = args.revision or "v001"
     is_mat = category == "materials"
+    if asset_id in reg.get("assets", {}):
+        print(json.dumps({
+            "ok": False,
+            "error": f"Asset '{asset_id}' is already registered. Use promote instead of register.",
+        }, indent=2))
+        return 2
 
     inspected = _inspect_master(blender_exe, src, col_name, reg_file, asset_id)
     sig = inspected["signature"]
@@ -323,9 +519,22 @@ def cmd_register(args: argparse.Namespace) -> int:
     if rel_file.exists():
         raise FileExistsError(f"Immutable release already exists: {rel_file}")
     rel_file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, rel_file)
-    _atomic_copy(rel_file, active_file)
+    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+    if backup:
+        shutil.copy2(active_file, backup)
+    try:
+        _install_master_copy(blender_exe, src, rel_file)
+        _install_master_copy(blender_exe, src, active_file)
+    except Exception:
+        if rel_file.exists():
+            rel_file.unlink()
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        elif active_file.exists():
+            active_file.unlink()
+        raise
     sha = ownership.file_sha256(active_file)
+    rel_sha = ownership.file_sha256(rel_file)
 
     reg.setdefault("assets", {})[asset_id] = {
         "asset_id": asset_id,
@@ -338,13 +547,25 @@ def cmd_register(args: argparse.Namespace) -> int:
             {
                 "revision": rev,
                 "path": ownership._rel_posix(rel_file, project_root),
-                "sha256": sha,
+                "sha256": rel_sha,
                 "promoted_at": ownership.utc_now_iso(),
             }
         ],
         "signature": sig,
     }
-    ownership.save_registry(reg_file, reg)
+    try:
+        ownership.save_registry(reg_file, reg)
+    except Exception:
+        if rel_file.exists():
+            rel_file.unlink()
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        elif active_file.exists():
+            active_file.unlink()
+        raise
+    finally:
+        if backup and backup.exists():
+            backup.unlink()
     print(json.dumps({
         "ok": True,
         "action": "register",
@@ -425,9 +646,20 @@ def cmd_promote(args: argparse.Namespace) -> int:
     if rel_file.exists():
         raise FileExistsError(f"Immutable release '{rev}' already exists: {rel_file}")
     rel_file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, rel_file)
-    _atomic_copy(rel_file, active_file)
+    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+    if backup:
+        shutil.copy2(active_file, backup)
+    try:
+        _install_master_copy(blender_exe, src, rel_file)
+        _install_master_copy(blender_exe, src, active_file)
+    except Exception:
+        if rel_file.exists():
+            rel_file.unlink()
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        raise
     new_sha = ownership.file_sha256(active_file)
+    rel_sha = ownership.file_sha256(rel_file)
 
     asset_info["approved_revision"] = rev
     asset_info["sha256"] = new_sha
@@ -435,12 +667,22 @@ def cmd_promote(args: argparse.Namespace) -> int:
     asset_info.setdefault("releases", []).append({
         "revision": rev,
         "path": ownership._rel_posix(rel_file, project_root),
-        "sha256": new_sha,
+        "sha256": rel_sha,
         "promoted_at": ownership.utc_now_iso(),
     })
 
     stale_flagged = ownership.mark_stale_renders(reg, asset_id, rev, new_sha, reason=f"promoted {rev}")
-    ownership.save_registry(reg_file, reg)
+    try:
+        ownership.save_registry(reg_file, reg)
+    except Exception:
+        if rel_file.exists():
+            rel_file.unlink()
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        raise
+    finally:
+        if backup and backup.exists():
+            backup.unlink()
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []
     deps_ok = all(r["pass"] for r in dep_results)
@@ -482,13 +724,30 @@ def cmd_rollback(args: argparse.Namespace) -> int:
 
     inspected = _inspect_master(blender_exe, rel_abs, asset_info["collection_name"], reg_file, asset_id)
     active_file = project_root / asset_info["active_library_path"]
-    _atomic_copy(rel_abs, active_file)
+    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+    if backup:
+        shutil.copy2(active_file, backup)
+    try:
+        _install_master_copy(blender_exe, rel_abs, active_file)
+    except Exception:
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        raise
+    actual_sha = ownership.file_sha256(active_file)
 
     asset_info["approved_revision"] = args.revision
     asset_info["sha256"] = actual_sha
     asset_info["signature"] = inspected["signature"]
     stale_flagged = ownership.mark_stale_renders(reg, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}")
-    ownership.save_registry(reg_file, reg)
+    try:
+        ownership.save_registry(reg_file, reg)
+    except Exception:
+        if backup and backup.exists():
+            os.replace(backup, active_file)
+        raise
+    finally:
+        if backup and backup.exists():
+            backup.unlink()
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []
     deps_ok = all(r["pass"] for r in dep_results)

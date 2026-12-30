@@ -475,7 +475,9 @@ def main() -> int:
     blender = str(Path(args.blender).resolve())
     out_root = Path(args.out_dir).resolve()
     if out_root.exists():
-        shutil.rmtree(out_root)
+        out_root = out_root / ("run-" + str(os.getpid()))
+        if out_root.exists():
+            raise FileExistsError(f"Refusing to reuse existing proof output directory: {out_root}")
     proj = out_root / "project"
     src_dir = out_root / "sources"
     proj.mkdir(parents=True)

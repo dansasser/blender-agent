@@ -28,7 +28,35 @@ import numpy as np
 
 import bpy
 
-_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#") or " " in token:
+                    continue
+                pkg = Path(token)
+                if not pkg.is_absolute():
+                    pkg = (parent / token).resolve()
+                if (pkg / "tools" / "ownership.py").is_file():
+                    return pkg / "tools"
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+_TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 import ownership  # noqa: E402
@@ -63,6 +91,8 @@ def parse_args():
     parser.add_argument("--gray-override", action="store_true",
                         help="Apply non-destructive neutral gray clay review shader for renders")
     parser.add_argument("--report", help="Optional JSON output path for validation metrics")
+    parser.add_argument("--registry", help="Optional production-registry.json for Gate 6 dependency-closure check")
+    parser.add_argument("--asset-id", help="Registered asset_id when running Gate 6 dependency-closure check")
     parser.add_argument("--size", default="960x960", help="Render size WIDTHxHEIGHT (default: 960x960)")
     parser.add_argument("--samples", type=int, default=32, help="Render samples where supported")
     parser.add_argument(
@@ -231,7 +261,7 @@ def _origin_report(objects, bounds):
     return origins, off_pivot
 
 
-def validate_collection(name):
+def validate_collection(name, *, registry=None, asset_id=None):
     col = bpy.data.collections.get(name)
     if col is None:
         raise ValueError(f"Collection not found: {name!r}")
@@ -312,7 +342,7 @@ def validate_collection(name):
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
         "front_convention": "-Y forward, +Z up",
-        "ownership": ownership.validate_open_scene(registry_path=args.registry, scene_role="asset", asset_id=args.asset_id) if args.registry else None,
+        "ownership": ownership.validate_open_scene(registry_path=registry, scene_role="asset", asset_id=asset_id) if registry else None,
         "warnings": warnings,
         "ok": len(warnings) == 0,
     }
@@ -766,7 +796,7 @@ def main():
     _guard_report_path(args.report)
     reference = _check_reference(args)
     _check_output_collisions(args, reference)
-    report = validate_collection(args.collection)
+    report = validate_collection(args.collection, registry=args.registry, asset_id=args.asset_id)
     if args.render_dir:
         result = render_turnarounds(
             report, args.render_dir, args.gray_override, args.size, args.samples, args.collection, reference

@@ -67,6 +67,41 @@ def find_registry(start_path: str | Path | None = None) -> Path | None:
     return None
 
 
+
+from contextlib import contextmanager
+
+@contextmanager
+def registry_lock(registry_path: str | Path):
+    """Exclusive lock so placement and promotion cannot overwrite each other's registry snapshot."""
+    path = Path(registry_path).expanduser().resolve()
+    lock_path = path.with_name(path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock_path, "a+b")
+    try:
+        if fh.seek(0, 2) == 0:
+            fh.write(b"0")
+            fh.flush()
+        fh.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fh.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            fh.close()
+
+
 def load_registry(registry_path: str | Path) -> tuple[Path, dict[str, Any]]:
     path = Path(registry_path).expanduser().resolve()
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -154,6 +189,17 @@ def record_render_provenance(
     root = reg_path.parent
     out_rel = _rel_posix(Path(output_path), root)
     scene_rel = _rel_posix(Path(scene_path), root)
+    stale_reasons: list[str] = []
+    for aid, used in (asset_revisions or {}).items():
+        active = reg.get("assets", {}).get(aid)
+        if not active:
+            continue
+        used_sha = used.get("sha256") if isinstance(used, dict) else None
+        used_rev = used.get("revision") if isinstance(used, dict) else used
+        if (used_sha and used_sha != active.get("sha256")) or (used_rev and used_rev != active.get("approved_revision")):
+            stale_reasons.append(
+                f"{aid}: rendered with {used_rev}, active is {active.get('approved_revision')}"
+            )
     entry = {
         "output_path": out_rel,
         "scene_path": scene_rel,
@@ -163,8 +209,8 @@ def record_render_provenance(
         "frame_range": [int(frame_range[0]), int(frame_range[1])],
         "asset_revisions": asset_revisions,
         "locked": bool(locked),
-        "stale": False,
-        "stale_reasons": [],
+        "stale": bool(stale_reasons),
+        "stale_reasons": stale_reasons,
         "rendered_at": utc_now_iso(),
     }
     renders = reg.setdefault("renders", [])
@@ -218,6 +264,55 @@ def _add_failure(
     })
 
 
+
+def _audit_object_materials(obj, omode, mat_name_to_asset, failures, scene_file, scene_role, asset_id, assets):
+    """Check material ownership even when object checks exit early."""
+    if getattr(obj, "material_slots", None) is None:
+        return
+    for slot in obj.material_slots:
+        mat = slot.material
+        if mat is None:
+            continue
+        mlib, mmode = _origin_library(mat)
+        if mmode != "local":
+            continue
+        base_mat = strip_blender_suffix(mat.name)
+        mat_owners = mat_name_to_asset.get(base_mat, [])
+        linked_object = omode in ("linked", "override")
+        # A linked or overridden production object must not carry a local material,
+        # even if that local copy was renamed.
+        if linked_object:
+            expected = "Linked material from an approved master"
+            if mat_owners:
+                expected = mat_owners[0][1].get("active_library_path", expected)
+            _add_failure(
+                failures,
+                failing_object=f"{obj.name} (material={mat.name})",
+                datablock_type="MATERIAL",
+                expected_source=expected,
+                observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                rule_violated="LOCALIZED_MATERIAL",
+                repair_required=f"Reassign a linked approved material on '{obj.name}' instead of local material '{mat.name}'.",
+            )
+            continue
+        if mat_owners:
+            # Local object in a set/asset may own its own materials. Flag only when the
+            # local material name matches a registered material master owned elsewhere.
+            if scene_role == "asset" and asset_id and any(aid == asset_id for aid, _ in mat_owners):
+                continue
+            maid, mainfo = mat_owners[0]
+            if mainfo.get("category") == "materials" or maid in assets:
+                _add_failure(
+                    failures,
+                    failing_object=f"{obj.name} (material={mat.name})",
+                    datablock_type="MATERIAL",
+                    expected_source=mainfo.get("active_library_path", ""),
+                    observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated="LOCALIZED_MATERIAL",
+                    repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
+                )
+
+
 def validate_open_scene(
     registry_path: str | Path | None = None,
     *,
@@ -231,22 +326,33 @@ def validate_open_scene(
     reg_file = Path(registry_path).expanduser().resolve() if registry_path else find_registry(scene_file)
     registry: dict[str, Any] = {}
     project_root: Path | None = None
-    if reg_file and reg_file.is_file():
+    registry_available = bool(reg_file and reg_file.is_file())
+    if registry_available:
         reg_file, registry = load_registry(reg_file)
         project_root = reg_file.parent
 
     failures: list[dict[str, Any]] = []
     warnings: list[str] = []
+    if not registry_available:
+        _add_failure(
+            failures,
+            failing_object=str(reg_file) if reg_file else "production-registry.json",
+            datablock_type="REGISTRY",
+            expected_source="production-registry.json for this project",
+            observed_source="registry file not found",
+            rule_violated="REGISTRY_UNAVAILABLE",
+            repair_required="Restore production-registry.json in the project root (new projects get the starter registry from tools/agent.py --init) or pass an existing --registry path.",
+        )
     asset_revisions: dict[str, dict[str, str]] = {}
 
     assets = registry.get("assets", {})
     # Build lookup tables from registry
     active_path_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
     release_path_to_asset: dict[str, tuple[str, str, dict[str, Any]]] = {}
-    col_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
-    obj_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
-    mesh_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
-    mat_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+    col_name_to_asset: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    obj_name_to_asset: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    mesh_name_to_asset: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    mat_name_to_asset: dict[str, list[tuple[str, dict[str, Any]]]] = {}
 
     if project_root is not None:
         for aid, info in assets.items():
@@ -261,14 +367,14 @@ def validate_open_scene(
                     release_path_to_asset[_norm_key(rabs)] = (aid, rel_entry.get("revision", ""), info)
             cname = info.get("collection_name")
             if cname:
-                col_name_to_asset[cname] = (aid, info)
+                col_name_to_asset.setdefault(cname, []).append((aid, info))
             sig = info.get("signature", {})
             for oname in sig.get("objects", []):
-                obj_name_to_asset[oname] = (aid, info)
+                obj_name_to_asset.setdefault(oname, []).append((aid, info))
             for mname in sig.get("meshes", []):
-                mesh_name_to_asset[mname] = (aid, info)
+                mesh_name_to_asset.setdefault(mname, []).append((aid, info))
             for matname in sig.get("materials", []):
-                mat_name_to_asset[matname] = (aid, info)
+                mat_name_to_asset.setdefault(matname, []).append((aid, info))
 
     # 1. Inspect bpy.data.libraries (including transitive/nested library chains)
     lib_status: dict[str, dict[str, Any]] = {}
@@ -378,10 +484,12 @@ def validate_open_scene(
     for col in sorted(bpy.data.collections, key=lambda c: c.name):
         clib, cmode = _origin_library(col)
         base_col = strip_blender_suffix(col.name)
-        if base_col in col_name_to_asset:
-            aid, ainfo = col_name_to_asset[base_col]
-            if scene_role == "asset" and asset_id == aid:
+        owners = col_name_to_asset.get(base_col, [])
+        if owners:
+            owner_ids = {aid for aid, _ in owners}
+            if scene_role == "asset" and asset_id in owner_ids:
                 continue
+            aid, ainfo = owners[0]
             if cmode == "local":
                 _add_failure(
                     failures,
@@ -394,7 +502,10 @@ def validate_open_scene(
                 )
             elif clib is not None:
                 linfo = lib_status.get(clib.name, {})
-                if linfo.get("asset_id") != aid:
+                lib_aid = linfo.get("asset_id")
+                # Resolve by the originating library. A shared collection name is not a violation
+                # when that library is one of the registered owners of the name.
+                if lib_aid not in owner_ids:
                     _add_failure(
                         failures,
                         failing_object=col.name,
@@ -414,16 +525,44 @@ def validate_open_scene(
     for obj in sorted(checked_objs.values(), key=lambda o: o.name):
         olib, omode = _origin_library(obj)
         base_obj = strip_blender_suffix(obj.name)
-        matched_asset: tuple[str, dict[str, Any]] | None = obj_name_to_asset.get(base_obj)
-        if matched_asset is None and obj.data is not None:
-            matched_asset = mesh_name_to_asset.get(strip_blender_suffix(obj.data.name))
+        name_owners: list[tuple[str, dict[str, Any]]] = list(obj_name_to_asset.get(base_obj, []))
+        if not name_owners and obj.data is not None:
+            name_owners = list(mesh_name_to_asset.get(strip_blender_suffix(obj.data.name), []))
+        origin_aid = None
+        if olib is not None:
+            origin_aid = lib_status.get(olib.name, {}).get("asset_id")
+        matched_asset: tuple[str, dict[str, Any]] | None = None
+        if origin_aid:
+            for cand in name_owners:
+                if cand[0] == origin_aid:
+                    matched_asset = cand
+                    break
+            if matched_asset is None and origin_aid in assets:
+                matched_asset = (origin_aid, assets[origin_aid])
+        elif name_owners:
+            matched_asset = name_owners[0]
+        owner_ids = {aid for aid, _ in name_owners}
+
+        if obj.type == "MESH":
+            _audit_object_materials(obj, omode, mat_name_to_asset, failures, scene_file, scene_role, asset_id, assets)
 
         # Asset-master mode: allow the asset's own objects, reject embedded duplicates of OTHER assets
         if scene_role == "asset" and asset_id is not None:
-            if matched_asset is not None and matched_asset[0] == asset_id:
+            own_info = assets.get(asset_id) if asset_id else None
+            own_names: set[str] = set()
+            if own_info:
+                own_sig = own_info.get("signature", {})
+                own_names.update(strip_blender_suffix(n) for n in own_sig.get("objects", []))
+                own_names.update(strip_blender_suffix(n) for n in own_sig.get("meshes", []))
+            mesh_base = strip_blender_suffix(obj.data.name) if obj.data is not None else ""
+            if own_info is None:
+                # First registration: the candidate is not in the registry yet, so its
+                # local objects cannot be distinguished from another asset by name alone.
                 pass
-            elif matched_asset is not None and matched_asset[0] != asset_id and omode == "local":
-                other_id, other_info = matched_asset
+            elif base_obj in own_names or mesh_base in own_names or asset_id in owner_ids:
+                pass
+            elif name_owners and omode == "local":
+                other_id, other_info = name_owners[0]
                 _add_failure(
                     failures,
                     failing_object=obj.name,
@@ -452,7 +591,7 @@ def validate_open_scene(
                 continue
             # In a stage scene with a registry, local production geometry (MESH/ARMATURE) is forbidden
             # unless explicitly tagged as a non-asset stage helper.
-            if scene_role == "stage" and assets and obj.type in ("MESH", "ARMATURE") and not obj.get("stage_helper", False):
+            if scene_role == "stage" and registry_available and obj.type in ("MESH", "ARMATURE") and not obj.get("stage_helper", False):
                 _add_failure(
                     failures,
                     failing_object=obj.name,
@@ -464,20 +603,19 @@ def validate_open_scene(
                 )
             continue
 
-        # Object is linked or overridden: verify its library matches expected master
-        if olib is not None and matched_asset is not None:
-            aid, ainfo = matched_asset
-            linfo = lib_status.get(olib.name, {})
-            if linfo.get("asset_id") != aid:
-                _add_failure(
-                    failures,
-                    failing_object=obj.name,
-                    datablock_type="OBJECT",
-                    expected_source=ainfo.get("active_library_path", ""),
-                    observed_source=olib.filepath,
-                    rule_violated="NON_MASTER_OBJECT_SOURCE",
-                    repair_required=f"Relink '{obj.name}' from canonical master '{ainfo.get('active_library_path')}' instead of '{olib.filepath}'.",
-                )
+        # Object is linked or overridden: trust the originating library when it is an approved master.
+        # Shared object names across registered masters must not override library identity.
+        if olib is not None and name_owners and origin_aid is None:
+            aid, ainfo = name_owners[0]
+            _add_failure(
+                failures,
+                failing_object=obj.name,
+                datablock_type="OBJECT",
+                expected_source=ainfo.get("active_library_path", ""),
+                observed_source=olib.filepath,
+                rule_violated="NON_MASTER_OBJECT_SOURCE",
+                repair_required=f"Relink '{obj.name}' from canonical master '{ainfo.get('active_library_path')}' instead of '{olib.filepath}'.",
+            )
 
         # Verify obj.data provenance (Mesh / Armature)
         if obj.type == "MESH" and obj.data is not None:
@@ -515,9 +653,10 @@ def validate_open_scene(
                         rule_violated="FORBIDDEN_MESH_OVERRIDE",
                         repair_required=f"Clear local mesh property overrides on '{me.name}'; edit geometry/shape keys only in '{expected_src}'.",
                     )
-                if dlib is not None and matched_asset is not None:
+                if dlib is not None:
                     linfo = lib_status.get(dlib.name, {})
-                    if linfo.get("asset_id") != matched_asset[0]:
+                    mesh_aid = linfo.get("asset_id")
+                    if mesh_aid is None and (matched_asset is not None or origin_aid):
                         _add_failure(
                             failures,
                             failing_object=f"{obj.name} (data={me.name})",
@@ -527,9 +666,10 @@ def validate_open_scene(
                             rule_violated="NON_MASTER_MESH_SOURCE",
                             repair_required=f"Relink Mesh '{me.name}' from '{expected_src}'.",
                         )
-            elif dlib is not None and matched_asset is not None:
+            elif dlib is not None:
                 linfo = lib_status.get(dlib.name, {})
-                if linfo.get("asset_id") != matched_asset[0]:
+                mesh_aid = linfo.get("asset_id")
+                if mesh_aid is None and (matched_asset is not None or origin_aid):
                     _add_failure(
                         failures,
                         failing_object=f"{obj.name} (data={me.name})",
@@ -592,24 +732,6 @@ def validate_open_scene(
                                 repair_required=f"Resync library override or restore driver '{exp_dp}' on master '{expected_src}'.",
                             )
 
-            # Check materials on linked/overridden meshes
-            for slot in obj.material_slots:
-                mat = slot.material
-                if mat is None:
-                    continue
-                mlib, mmode = _origin_library(mat)
-                base_mat = strip_blender_suffix(mat.name)
-                if mmode == "local" and base_mat in mat_name_to_asset:
-                    maid, mainfo = mat_name_to_asset[base_mat]
-                    _add_failure(
-                        failures,
-                        failing_object=f"{obj.name} (material={mat.name})",
-                        datablock_type="MATERIAL",
-                        expected_source=mainfo.get("active_library_path", ""),
-                        observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
-                        rule_violated="LOCALIZED_MATERIAL",
-                        repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
-                    )
 
         elif obj.type == "ARMATURE" and obj.data is not None:
             arm = obj.data
