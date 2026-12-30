@@ -315,6 +315,11 @@ def validate_collection(name, *, registry=None, asset_id=None):
             f"checked separately from geometry contact): " + details
         )
 
+    ownership_report = ownership.validate_open_scene(registry_path=registry, scene_role="asset", asset_id=asset_id) if registry else None
+    ownership_failed = ownership_report is not None and not ownership_report.get("pass", False)
+    if ownership_failed:
+        warnings.append("Ownership validation failed; see ownership.failures.")
+
     return {
         "file": bpy.data.filepath or "<unsaved>",
         "collection": name,
@@ -342,9 +347,9 @@ def validate_collection(name, *, registry=None, asset_id=None):
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
         "front_convention": "-Y forward, +Z up",
-        "ownership": ownership.validate_open_scene(registry_path=registry, scene_role="asset", asset_id=asset_id) if registry else None,
+        "ownership": ownership_report,
         "warnings": warnings,
-        "ok": len(warnings) == 0,
+        "ok": len(warnings) == 0 and not ownership_failed,
     }
 
 
@@ -613,7 +618,14 @@ def build_reference_comparisons(reference, out_dir, front_path, closeup_path):
     return compare_path, overlay_path
 
 
+def _ownership_failed(report):
+    own = report.get("ownership")
+    return own is not None and not own.get("pass", False)
+
+
 def render_turnarounds(report, render_dir, gray_override, size_spec, samples, collection_name, reference=None):
+    if _ownership_failed(report):
+        raise RuntimeError("Cannot render turnarounds: ownership validation failed.")
     bounds = report["bounds"]
     if bounds is None:
         raise ValueError("Cannot render turnarounds: no renderable geometry in collection.")
@@ -797,7 +809,10 @@ def main():
     reference = _check_reference(args)
     _check_output_collisions(args, reference)
     report = validate_collection(args.collection, registry=args.registry, asset_id=args.asset_id)
-    if args.render_dir:
+    ownership_failed = _ownership_failed(report)
+    if ownership_failed and args.render_dir:
+        report["renders"] = []
+    elif args.render_dir:
         result = render_turnarounds(
             report, args.render_dir, args.gray_override, args.size, args.samples, args.collection, reference
         )
@@ -813,6 +828,8 @@ def main():
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if ownership_failed:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

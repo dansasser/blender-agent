@@ -155,7 +155,7 @@ else:
         sig["materials"] = [mat.name]
 
 own_report = ownership.validate_open_scene(registry_path=reg_path, scene_role="asset", asset_id=asset_id)
-result = {"signature": sig, "ownership": own_report}
+result = {"signature": sig, "ownership": own_report, "named_material_found": bpy.data.materials.get(col_name) is not None}
 Path(out_path).write_text(json.dumps(result, indent=2), encoding="utf-8")
 """
 
@@ -548,6 +548,12 @@ def _commit_registry(reg_file: Path, mutator) -> dict:
         return fresh
 
 
+def _material_error(category: str, name: str, inspected: dict[str, Any], source: Path) -> str | None:
+    if category == "materials" and not inspected["named_material_found"]:
+        return f"Material '{name}' not found in {source}. Check the material name or add the material to the candidate master."
+    return None
+
+
 def cmd_register(args: argparse.Namespace) -> int:
     reg_file, reg = ownership.load_registry(args.registry)
     project_root = reg_file.parent
@@ -569,6 +575,10 @@ def cmd_register(args: argparse.Namespace) -> int:
         return 2
 
     inspected = _inspect_master(blender_exe, src, col_name, reg_file, asset_id)
+    material_error = _material_error(category, col_name, inspected, src)
+    if material_error:
+        print(json.dumps({"ok": False, "error": material_error}, indent=2))
+        return 2
     sig = inspected["signature"]
     own = inspected["ownership"]
     if not own["pass"]:
@@ -661,6 +671,10 @@ def cmd_check_compat(args: argparse.Namespace) -> int:
         raise KeyError(f"Asset '{args.asset_id}' not registered")
     src = Path(args.source).expanduser().resolve()
     inspected = _inspect_master(blender_exe, src, asset_info["collection_name"], reg_file, args.asset_id)
+    material_error = _material_error(asset_info["category"], asset_info["collection_name"], inspected, src)
+    if material_error:
+        print(json.dumps({"ok": False, "error": material_error}, indent=2))
+        return 3
     compat = compare_signatures(
         _current_signature(blender_exe, reg_file, asset_info, args.asset_id),
         inspected["signature"],
@@ -691,6 +705,10 @@ def cmd_promote(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"Candidate master not found: {src}")
 
     inspected = _inspect_master(blender_exe, src, asset_info["collection_name"], reg_file, asset_id)
+    material_error = _material_error(asset_info["category"], asset_info["collection_name"], inspected, src)
+    if material_error:
+        print(json.dumps({"ok": False, "blocked": True, "reason": material_error}, indent=2))
+        return 2
     if not inspected["ownership"]["pass"]:
         print(json.dumps({
             "ok": False,
