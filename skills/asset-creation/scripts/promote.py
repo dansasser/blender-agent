@@ -13,6 +13,8 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
+import functools
 import json
 import os
 from pathlib import Path
@@ -72,6 +74,29 @@ reg_path = args[1]
 asset_id = args[2]
 tools_dir = args[3]
 out_path = args[4]
+
+# A private snapshot lives outside the candidate's directory. Resolve its direct
+# library links from the original candidate directory before inspecting it.
+if len(args) > 5:
+    original_dir = Path(args[5]).resolve()
+    snapshot_dir = Path(bpy.data.filepath).resolve().parent
+    if original_dir != snapshot_dir:
+        links = [(lib, lib.filepath or "") for lib in bpy.data.libraries if getattr(lib, "parent", None) is None]
+        for lib, raw in links:
+            if not raw.startswith("//"):
+                continue
+            target = (original_dir / raw[2:]).resolve()
+            lib.filepath = "//" + Path(os.path.relpath(target, snapshot_dir)).as_posix()
+            if target.is_file():
+                lib.reload()
+            elif not lib.is_missing:
+                raise RuntimeError(
+                    f"Candidate library could not be resolved from its original directory: {raw} ({target})"
+                )
+            elif Path(os.path.join(snapshot_dir, raw[2:])).is_file():
+                raise RuntimeError(
+                    f"Candidate library could not be resolved from its original directory: {raw} ({target})"
+                )
 
 if tools_dir not in sys.path:
     sys.path.insert(0, tools_dir)
@@ -184,7 +209,10 @@ def _resolve_blender(explicit: str | None) -> str:
     raise FileNotFoundError("Blender executable not found; pass --blender or set BLENDER")
 
 
-def _inspect_master(blender_exe: str, blend_path: Path, col_name: str, registry_path: Path, asset_id: str) -> dict[str, Any]:
+def _inspect_master(
+    blender_exe: str, blend_path: Path, col_name: str, registry_path: Path, asset_id: str,
+    *, source_dir: Path | None = None,
+) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="blender_promote_") as tmpdir:
         helper = Path(tmpdir) / "inspect_master.py"
         out_json = Path(tmpdir) / "result.json"
@@ -203,6 +231,8 @@ def _inspect_master(blender_exe: str, blend_path: Path, col_name: str, registry_
             str(TOOLS_DIR.resolve()),
             str(out_json),
         ]
+        if source_dir is not None:
+            cmd.append(str(source_dir.resolve()))
         proc = subprocess.run(cmd, capture_output=True, text=True)
         if proc.returncode != 0 or not out_json.is_file():
             raise RuntimeError(f"Blender master inspection failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
@@ -494,7 +524,46 @@ out_path.write_text(json.dumps({"changed": changed, "missing_targets": missing, 
 """
 
 
-def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
+def _with_candidate_snapshots(function):
+    """Keep candidate snapshots alive until the publishing command exits."""
+    @functools.wraps(function)
+    def wrapped(args: argparse.Namespace) -> int:
+        with ExitStack() as stack:
+            scoped = argparse.Namespace(**vars(args))
+            scoped._snapshot_stack = stack
+            return function(scoped)
+    return wrapped
+
+
+def _snapshot_candidate(args: argparse.Namespace, src: Path) -> tuple[Path, str]:
+    stack: ExitStack = args._snapshot_stack
+    tmpdir = stack.enter_context(tempfile.TemporaryDirectory(prefix="blender_candidate_"))
+    directory = Path(tmpdir).resolve()
+    try:
+        os.path.relpath(src.parent, directory)
+    except ValueError:
+        # Windows cannot express relative paths across drives. Keep the snapshot
+        # beside the candidate so its relative library links remain usable.
+        directory = src.parent
+    fd, name = tempfile.mkstemp(prefix=".blenderbot-candidate-", suffix=".blend", dir=directory)
+    os.close(fd)
+    snapshot = Path(name)
+
+    def cleanup():
+        if snapshot.exists():
+            snapshot.unlink()
+
+    stack.callback(cleanup)
+    shutil.copyfile(src, snapshot)
+    return snapshot, ownership.file_sha256(snapshot)
+
+
+def _verify_candidate_snapshot(snapshot: Path, expected_sha: str) -> None:
+    if not snapshot.is_file() or ownership.file_sha256(snapshot) != expected_sha:
+        raise RuntimeError("Candidate snapshot changed after inspection; nothing was published. Retry.")
+
+
+def _install_master_copy(blender_exe: str, src: Path, dest: Path, *, original_source: Path | None = None) -> None:
     """Copy src to a sibling temporary file, rebase it, then publish with os.replace.
 
     A byte copy keeps // paths relative to the source directory. Releases live in
@@ -504,7 +573,8 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
     after the temporary file is complete and validated.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if src.resolve() == dest.resolve():
+    origin = original_source if original_source is not None else src
+    if origin.resolve() == dest.resolve():
         return
     tmp = dest.with_name(dest.stem + ".__publish__.blend")
     if tmp.exists():
@@ -512,7 +582,7 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
     shutil.copy2(src, tmp)
     try:
         stamp_active = dest.name.endswith("_approved.blend")
-        if src.parent.resolve() != dest.parent.resolve() or stamp_active:
+        if origin.parent.resolve() != dest.parent.resolve() or stamp_active:
             with tempfile.TemporaryDirectory(prefix="blender_rebase_") as tmpdir:
                 helper = Path(tmpdir) / "rebase.py"
                 out_json = Path(tmpdir) / "rebase.json"
@@ -520,7 +590,7 @@ def _install_master_copy(blender_exe: str, src: Path, dest: Path) -> None:
                 cmd = [
                     blender_exe, "-b", "--factory-startup",
                     "--python", str(helper), "--",
-                    str(tmp.resolve()), str(src.parent.resolve()), str(out_json),
+                    str(tmp.resolve()), str(origin.parent.resolve()), str(out_json),
                     "stamp" if stamp_active else "no-stamp",
                 ]
                 proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -618,6 +688,7 @@ def _material_error(category: str, name: str, inspected: dict[str, Any], source:
     return None
 
 
+@_with_candidate_snapshots
 def cmd_register(args: argparse.Namespace) -> int:
     reg_file, reg = ownership.load_registry(args.registry)
     project_root = reg_file.parent
@@ -638,7 +709,8 @@ def cmd_register(args: argparse.Namespace) -> int:
         }, indent=2))
         return 2
 
-    inspected = _inspect_master(blender_exe, src, col_name, reg_file, asset_id)
+    snapshot, snapshot_sha = _snapshot_candidate(args, src)
+    inspected = _inspect_master(blender_exe, snapshot, col_name, reg_file, asset_id, source_dir=src.parent)
     material_error = _material_error(category, col_name, inspected, src)
     if material_error:
         print(json.dumps({"ok": False, "error": material_error}, indent=2))
@@ -666,8 +738,10 @@ def cmd_register(args: argparse.Namespace) -> int:
         if backup:
             shutil.copy2(active_file, backup)
         try:
-            _install_master_copy(blender_exe, src, rel_file)
-            _install_master_copy(blender_exe, src, active_file)
+            _verify_candidate_snapshot(snapshot, snapshot_sha)
+            _install_master_copy(blender_exe, snapshot, rel_file, original_source=src)
+            _verify_candidate_snapshot(snapshot, snapshot_sha)
+            _install_master_copy(blender_exe, snapshot, active_file, original_source=src)
         except Exception:
             if rel_file.exists():
                 rel_file.unlink()
@@ -755,6 +829,7 @@ def cmd_check_compat(args: argparse.Namespace) -> int:
     return 0 if out["ok"] else 3
 
 
+@_with_candidate_snapshots
 def cmd_promote(args: argparse.Namespace) -> int:
     reg_file, reg = ownership.load_registry(args.registry)
     project_root = reg_file.parent
@@ -768,7 +843,8 @@ def cmd_promote(args: argparse.Namespace) -> int:
     if not src.is_file():
         raise FileNotFoundError(f"Candidate master not found: {src}")
 
-    inspected = _inspect_master(blender_exe, src, asset_info["collection_name"], reg_file, asset_id)
+    snapshot, snapshot_sha = _snapshot_candidate(args, src)
+    inspected = _inspect_master(blender_exe, snapshot, asset_info["collection_name"], reg_file, asset_id, source_dir=src.parent)
     material_error = _material_error(asset_info["category"], asset_info["collection_name"], inspected, src)
     if material_error:
         print(json.dumps({"ok": False, "blocked": True, "reason": material_error}, indent=2))
@@ -814,8 +890,10 @@ def cmd_promote(args: argparse.Namespace) -> int:
         if backup:
             shutil.copy2(active_file, backup)
         try:
-            _install_master_copy(blender_exe, src, rel_file)
-            _install_master_copy(blender_exe, src, active_file)
+            _verify_candidate_snapshot(snapshot, snapshot_sha)
+            _install_master_copy(blender_exe, snapshot, rel_file, original_source=src)
+            _verify_candidate_snapshot(snapshot, snapshot_sha)
+            _install_master_copy(blender_exe, snapshot, active_file, original_source=src)
         except Exception:
             if rel_file.exists():
                 rel_file.unlink()
@@ -878,6 +956,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
     return 0 if deps_ok else 4
 
 
+@_with_candidate_snapshots
 def cmd_rollback(args: argparse.Namespace) -> int:
     reg_file, reg = ownership.load_registry(args.registry)
     project_root = reg_file.parent
@@ -898,11 +977,12 @@ def cmd_rollback(args: argparse.Namespace) -> int:
     rel_abs = (project_root / target_rel["path"]).resolve()
     if not rel_abs.is_file():
         raise FileNotFoundError(f"Immutable release file missing: {rel_abs}")
-    actual_sha = ownership.file_sha256(rel_abs)
+    snapshot, snapshot_sha = _snapshot_candidate(args, rel_abs)
+    actual_sha = snapshot_sha
     if target_rel.get("sha256") and actual_sha != target_rel["sha256"]:
         raise RuntimeError(f"Immutable release SHA mismatch for {rel_abs}")
 
-    inspected = _inspect_master(blender_exe, rel_abs, asset_info["collection_name"], reg_file, asset_id)
+    inspected = _inspect_master(blender_exe, snapshot, asset_info["collection_name"], reg_file, asset_id, source_dir=rel_abs.parent)
     compat = compare_signatures(
         _current_signature(blender_exe, reg_file, asset_info, asset_id),
         inspected["signature"],
@@ -937,7 +1017,8 @@ def cmd_rollback(args: argparse.Namespace) -> int:
         if backup:
             shutil.copy2(active_file, backup)
         try:
-            _install_master_copy(blender_exe, rel_abs, active_file)
+            _verify_candidate_snapshot(snapshot, snapshot_sha)
+            _install_master_copy(blender_exe, snapshot, active_file, original_source=rel_abs)
         except Exception:
             if backup and backup.exists():
                 os.replace(backup, active_file)

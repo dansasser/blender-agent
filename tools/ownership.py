@@ -214,6 +214,10 @@ def mark_stale_renders(
     return flagged
 
 
+class RenderSceneChangedError(RuntimeError):
+    pass
+
+
 def record_render_provenance(
     registry_path: str | Path,
     *,
@@ -224,9 +228,19 @@ def record_render_provenance(
     frame_range: tuple[int, int] | list[int],
     asset_revisions: dict[str, dict[str, str]],
     locked: bool = False,
+    scene_sha256: str | None = None,
 ) -> dict[str, Any]:
     with registry_lock(registry_path):
         reg_path, reg = load_registry(registry_path)
+        try:
+            disk_scene_sha = file_sha256(scene_path) if Path(scene_path).is_file() else ""
+        except FileNotFoundError:
+            disk_scene_sha = ""
+        if scene_sha256 is not None and disk_scene_sha != scene_sha256:
+            raise RenderSceneChangedError(
+                f"Scene file changed on disk during rendering: {scene_path}. "
+                "Reopen the saved scene and render into a new output folder."
+            )
         root = reg_path.parent
         out_rel = _rel_posix(Path(output_path), root)
         scene_rel = _rel_posix(Path(scene_path), root)
@@ -244,7 +258,7 @@ def record_render_provenance(
         entry = {
             "output_path": out_rel,
             "scene_path": scene_rel,
-            "scene_sha256": file_sha256(scene_path) if Path(scene_path).is_file() else "",
+            "scene_sha256": disk_scene_sha if scene_sha256 is None else scene_sha256,
             "camera": camera,
             "action": action or "",
             "frame_range": [int(frame_range[0]), int(frame_range[1])],

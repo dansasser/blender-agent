@@ -7,6 +7,7 @@ Rendering a range in one go can leave the first frame after a camera switch show
 Setting the camera for every frame avoids that. The .blend file is never saved.
 """
 import argparse
+import copy
 import json
 from pathlib import Path
 import sys
@@ -81,6 +82,33 @@ def main():
         frames = list(range(o.start, o.end + 1))
     else:
         parser.error("Give --start and --end, or --frames")
+    def _scene_disk_sha():
+        try:
+            return ownership.file_sha256(bpy.data.filepath) if bpy.data.filepath and Path(bpy.data.filepath).is_file() else ""
+        except FileNotFoundError:
+            return ""
+
+    initial_scene_path = bpy.data.filepath
+    initial_scene_sha = _scene_disk_sha()
+
+    def _reject_changed_scene():
+        print(json.dumps({
+            "ok": False,
+            "blocked": True,
+            "stage": "draft_render",
+            "rule_violated": "SCENE_CHANGED_DURING_RENDER",
+            "scene": initial_scene_path or None,
+            "error": (
+                f"Scene file changed on disk during rendering: {initial_scene_path}. "
+                "Reopen the saved scene and render into a new output folder."
+            ),
+        }, indent=2))
+        sys.exit(2)
+
+    def _require_unchanged_scene():
+        if bpy.data.filepath != initial_scene_path or _scene_disk_sha() != initial_scene_sha:
+            _reject_changed_scene()
+
     # Hard-stop on ownership violations BEFORE creating folders or rendering any frame.
     own = ownership.validate_open_scene(registry_path=o.registry, scene_role=o.scene_role)
     if not own["pass"]:
@@ -104,6 +132,11 @@ def main():
             "error": reason + " Save the .blend before rendering so provenance matches the exact rendered scene.",
         }, indent=2))
         sys.exit(2)
+
+    _require_unchanged_scene()
+    if own.get("scene_sha256") != initial_scene_sha:
+        _reject_changed_scene()
+    snapshot_asset_revisions = copy.deepcopy(own.get("asset_revisions", {}))
 
     # Blender reads a bare relative render path from the drive root. Make it absolute here.
     folder = o.folder.resolve()
@@ -135,7 +168,7 @@ def main():
                 return True
         return False
 
-    current_scene_sha = ownership.file_sha256(bpy.data.filepath) if bpy.data.filepath else ""
+    current_scene_sha = initial_scene_sha
     records = []
     reg_file = None
     if own.get("registry"):
@@ -145,7 +178,7 @@ def main():
     # Retained frames anywhere in the folder, including ranges disjoint from this request,
     # must keep the provenance they were rendered with.
     if o.resume and retained_frames and own.get("registry"):
-        if _provenance_mismatch(records, current_scene_sha, own.get("asset_revisions", {})):
+        if _provenance_mismatch(records, current_scene_sha, snapshot_asset_revisions):
             print(json.dumps({
                 "ok": False,
                 "blocked": True,
@@ -159,7 +192,7 @@ def main():
     # even when the PNGs were deleted.
     if own.get("registry"):
         locked_records = [item for item in records if item.get("locked")]
-        if locked_records and _provenance_mismatch(locked_records, current_scene_sha, own.get("asset_revisions", {})):
+        if locked_records and _provenance_mismatch(locked_records, current_scene_sha, snapshot_asset_revisions):
             print(json.dumps({
                 "ok": False,
                 "blocked": True,
@@ -187,16 +220,20 @@ def main():
     if own.get("registry") and not (o.resume and retained_frames and records):
         active_cam = camera_at(bpy.context.scene, frames[0])
         # Provisional provenance stays unlocked so an interrupted or failed render can be retried.
-        ownership.record_render_provenance(
-            own["registry"],
-            output_path=folder,
-            scene_path=bpy.data.filepath,
-            camera=active_cam.name if active_cam else "",
-            action=_action_name(),
-            frame_range=(min(frames), max(frames)),
-            asset_revisions=own.get("asset_revisions", {}),
-            locked=False,
-        )
+        try:
+            ownership.record_render_provenance(
+                own["registry"],
+                output_path=folder,
+                scene_path=initial_scene_path,
+                camera=active_cam.name if active_cam else "",
+                action=_action_name(),
+                frame_range=(min(frames), max(frames)),
+                asset_revisions=snapshot_asset_revisions,
+                locked=False,
+                scene_sha256=initial_scene_sha,
+            )
+        except ownership.RenderSceneChangedError:
+            _reject_changed_scene()
     scene = bpy.context.scene
     scene.render.resolution_percentage = o.percent
     scene.render.use_file_extension = True
@@ -204,6 +241,7 @@ def main():
     if o.samples:
         scene.eevee.taa_render_samples = o.samples
     for frame in frames:
+        _require_unchanged_scene()
         path = folder / f"f_{frame:04d}.png"
         if path.exists():
             continue
@@ -217,18 +255,23 @@ def main():
         scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
     missing = [f for f in frames if not (folder / f"f_{f:04d}.png").is_file()]
+    _require_unchanged_scene()
     if not missing and own.get("registry"):
         active_cam = camera_at(scene, frames[0])
-        ownership.record_render_provenance(
-            own["registry"],
-            output_path=folder,
-            scene_path=bpy.data.filepath,
-            camera=active_cam.name if active_cam else "",
-            action=_action_name(),
-            frame_range=_covered_range(),
-            asset_revisions=own.get("asset_revisions", {}),
-            locked=o.locked,
-        )
+        try:
+            ownership.record_render_provenance(
+                own["registry"],
+                output_path=folder,
+                scene_path=initial_scene_path,
+                camera=active_cam.name if active_cam else "",
+                action=_action_name(),
+                frame_range=_covered_range(),
+                asset_revisions=snapshot_asset_revisions,
+                locked=o.locked,
+                scene_sha256=initial_scene_sha,
+            )
+        except ownership.RenderSceneChangedError:
+            _reject_changed_scene()
     print("DRAFT", "FAIL missing " + str(missing) if missing else "DONE", len(frames), "frames")
     sys.exit(bool(missing))
 
