@@ -118,7 +118,17 @@ if col is not None:
         elif o.type == "ARMATURE" and o.data is not None:
             bones = sorted(b.name for b in o.data.bones)
             cprops = sorted(k for k in o.keys() if k != "_RNA_UI")
-            sig["armatures"][o.name] = {"bones": bones, "custom_properties": cprops}
+            pose_bone_props = {}
+            if o.pose is not None:
+                for pb in o.pose.bones:
+                    pb_props = sorted(k for k in pb.keys() if k != "_RNA_UI" and not k.startswith("_"))
+                    if pb_props:
+                        pose_bone_props[pb.name] = pb_props
+            sig["armatures"][o.name] = {
+                "bones": bones,
+                "custom_properties": cprops,
+                "pose_bone_props": pose_bone_props,
+            }
         for label, block in ((o.name, o), (f"{o.name}.data", o.data)):
             if block is None:
                 continue
@@ -185,6 +195,30 @@ def _inspect_master(blender_exe: str, blend_path: Path, col_name: str, registry_
         if proc.returncode != 0 or not out_json.is_file():
             raise RuntimeError(f"Blender master inspection failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
         return json.loads(out_json.read_text(encoding="utf-8"))
+
+
+def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, Any], asset_id: str) -> dict[str, Any]:
+    """Return the registered signature, reading pose-bone controls from the active master for older registries."""
+    current = asset_info.get("signature", {})
+    legacy = [name for name, arm in current.get("armatures", {}).items() if "pose_bone_props" not in arm]
+    if not legacy:
+        return current
+    import copy
+    active = reg_file.parent / asset_info["active_library_path"]
+    with ownership.registry_lock(reg_file):
+        if not active.is_file():
+            raise FileNotFoundError(f"Approved active master missing: {active}")
+        expected_sha = asset_info.get("sha256", "")
+        if expected_sha and ownership.file_sha256(active) != expected_sha:
+            raise RuntimeError(f"Active master changed while checking compatibility: {active}")
+        live = _inspect_master(blender_exe, active, asset_info["collection_name"], reg_file, asset_id)["signature"]
+    result = copy.deepcopy(current)
+    for name in legacy:
+        live_arm = live.get("armatures", {}).get(name)
+        if live_arm is None:
+            raise RuntimeError(f"Registered armature '{name}' is missing from active master: {active}")
+        result["armatures"][name]["pose_bone_props"] = live_arm["pose_bone_props"]
+    return result
 
 
 def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any], *, is_material_asset: bool = False) -> dict[str, Any]:
@@ -255,6 +289,22 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                 "observed": cand_arms[arm_name].get("custom_properties", []),
                 "migration_required": f"Rig controls/sliders dropped on '{arm_name}': {missing_props}. Promotion blocked; migrate curves explicitly.",
             })
+
+        prev_arm = arm_info
+        cand_arm = cand_arms[arm_name]
+        cand_pose_props = cand_arm.get("pose_bone_props", {})
+        for bone_name, prev_props in sorted(prev_arm.get("pose_bone_props", {}).items()):
+            observed_props = cand_pose_props.get(bone_name, [])
+            missing_pose_props = sorted(set(prev_props) - set(observed_props))
+            if missing_pose_props:
+                issues.append({
+                    "kind": "DROPPED_POSE_BONE_CONTROLS",
+                    "armature": arm_name,
+                    "bone": bone_name,
+                    "expected": missing_pose_props,
+                    "observed": observed_props,
+                    "migration_required": f"Pose bone controls dropped on '{arm_name}.{bone_name}': {missing_pose_props}. Promotion blocked; migrate curves explicitly.",
+                })
 
     cur_sk = current_sig.get("shape_keys", {})
     cand_sk = candidate_sig.get("shape_keys", {})
@@ -612,7 +662,7 @@ def cmd_check_compat(args: argparse.Namespace) -> int:
     src = Path(args.source).expanduser().resolve()
     inspected = _inspect_master(blender_exe, src, asset_info["collection_name"], reg_file, args.asset_id)
     compat = compare_signatures(
-        asset_info.get("signature", {}),
+        _current_signature(blender_exe, reg_file, asset_info, args.asset_id),
         inspected["signature"],
         is_material_asset=(asset_info.get("category") == "materials"),
     )
@@ -651,7 +701,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
         return 2
 
     compat = compare_signatures(
-        asset_info.get("signature", {}),
+        _current_signature(blender_exe, reg_file, asset_info, asset_id),
         inspected["signature"],
         is_material_asset=(asset_info.get("category") == "materials"),
     )

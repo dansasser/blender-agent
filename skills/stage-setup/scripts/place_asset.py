@@ -7,6 +7,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 from pathlib import Path
@@ -165,7 +166,6 @@ def place_asset(
         placed_names.append(linked_col.name)
 
     original_bytes = scene_path.read_bytes()
-    original_registry = reg_file.read_bytes()
     report = ownership.validate_open_scene(registry_path=reg_file, scene_role=scene_role)
     if not report["pass"]:
         raise RuntimeError("Placement failed ownership validation:\n" + json.dumps(report["failures"], indent=2))
@@ -177,6 +177,8 @@ def place_asset(
     registry_guard.__enter__()
     reg_file, reg = ownership.load_registry(reg_file)
     scenes = reg.setdefault("scenes", {})
+    had_prev = scene_rel in scenes
+    prev_scene_entry = copy.deepcopy(reg.get("scenes", {}).get(scene_rel))
     s_entry = scenes.setdefault(scene_rel, {"role": scene_role, "linked_assets": []})
     s_entry["role"] = scene_role
     s_entry["sha256"] = ownership.file_sha256(scene_path)
@@ -206,8 +208,15 @@ def place_asset(
         proc = subprocess.run(cmd, capture_output=True, text=True)
         reload_ok = proc.returncode == 0
         if not reload_ok:
-            scene_path.write_bytes(original_bytes)
-            reg_file.write_bytes(original_registry)
+            with ownership.registry_lock(reg_file):
+                _, latest = ownership.load_registry(reg_file)
+                latest_scenes = latest.setdefault("scenes", {})
+                scene_path.write_bytes(original_bytes)
+                if had_prev:
+                    latest_scenes[scene_rel] = prev_scene_entry
+                else:
+                    latest_scenes.pop(scene_rel, None)
+                ownership.save_registry(reg_file, latest)
             raise RuntimeError(
                 f"Fresh reload ownership verification failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}"
             )
