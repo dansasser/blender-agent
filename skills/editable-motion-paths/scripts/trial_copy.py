@@ -1,9 +1,19 @@
-"""Shared copy gate. Run prepare() outside Blender before opening the copy."""
+"""Shared copy gate. Run prepare() outside Blender before opening the copy.
+
+Places the trial copy in the SAME directory as source.blend (as <stem>.__trial__.blend)
+so all Blender '//' relative library paths stay identical and never break.
+"""
 import hashlib
 import importlib
 from pathlib import Path
 import shutil
+import sys
 import tomllib
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / "tools"
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 
 
 def digest(path):
@@ -11,37 +21,49 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def prepare(source, directory):
+def _meta_path(work):
+    return work.with_suffix(".trialmeta")
+
+
+def prepare(source, directory=None):
+    """Create a sibling trial copy in source.parent so '//' relative library links stay valid."""
     source = Path(source).resolve(strict=True)
-    directory = Path(directory).resolve(strict=True)
-    if not directory.is_dir() or not source.is_file() or source.suffix.lower() != ".blend":
-        raise ValueError("Expected a Blender file and an existing scratch directory")
-    root = directory / "trial"
-    root.mkdir(exist_ok=False)
-    work = root / source.name
+    if not source.is_file() or source.suffix.lower() != ".blend":
+        raise ValueError("Expected an existing .blend file")
+    if directory is not None:
+        d = Path(directory).resolve(strict=True)
+        if not d.is_dir():
+            raise ValueError("Expected an existing directory")
+    work = source.parent / f"{source.stem}.__trial__.blend"
+    meta = _meta_path(work)
+    if work.exists() or meta.exists():
+        raise FileExistsError(f"Remove existing trial copy before starting a new one: {work}")
     shutil.copyfile(source, work)
     signature = digest(source)
     if digest(work) != signature:
         raise ValueError("Copy verification failed")
-    (root / ".trial").write_text(signature + "\n" + str(source), encoding="utf-8")
+    meta.write_text(signature + "\n" + str(source), encoding="utf-8")
     return work
 
 
-def check(work):
+def check(work, *, registry=None):
     import bpy
     actual = Path(bpy.data.filepath).resolve(strict=True)
     if not bpy.app.background or actual != Path(work).resolve(strict=True):
         raise RuntimeError("Requires the requested file in a background process")
-    signature, source = (actual.parent / ".trial").read_text(encoding="utf-8").split("\n", 1)
+    meta = _meta_path(actual)
+    signature, source = meta.read_text(encoding="utf-8").split("\n", 1)
     source = Path(source)
-    if (actual.samefile(source) or actual.parent.name != "trial"
-            or actual.name != source.name or digest(actual) != signature
+    if (actual.samefile(source) or actual.parent != source.parent
+            or not actual.name.endswith(".__trial__.blend")
+            or digest(actual) != signature
             or digest(source) != signature):
-        raise RuntimeError("Expected an independent, unchanged trial copy")
+        raise RuntimeError("Expected an independent, unchanged sibling trial copy")
     missing = [lib.name for lib in bpy.data.libraries
                if lib.is_missing or not Path(bpy.path.abspath(lib.filepath)).is_file()]
     if missing:
         raise RuntimeError("Unresolved libraries " + repr(missing))
+    ownership.assert_ownership_or_raise(registry_path=registry, scene_role="stage")
 
 
 def extension(work, name, version):

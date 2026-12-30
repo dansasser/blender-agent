@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project_name": "",
+  "policy": {
+    "require_relative_library_paths": true,
+    "allow_appended_production_assets": false,
+    "allow_local_mesh_copies": false,
+    "single_asset_requires_studio_set": true,
+    "permitted_override_datablocks": [
+      "COLLECTION",
+      "OBJECT"
+    ],
+    "permitted_system_override_datablocks": [
+      "MESH"
+    ],
+    "permitted_override_properties": [
+      "location",
+      "rotation_euler",
+      "rotation_quaternion",
+      "scale",
+      "pose.bones",
+      "animation_data",
+      "constraints",
+      "custom_properties",
+      "shape_keys.animation_data.drivers",
+      "shape_keys.key_blocks"
+    ]
+  },
+  "assets": {},
+  "scenes": {},
+  "renders": []
+}

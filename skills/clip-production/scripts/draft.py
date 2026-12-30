@@ -7,10 +7,16 @@ Rendering a range in one go can leave the first frame after a camera switch show
 Setting the camera for every frame avoids that. The .blend file is never saved.
 """
 import argparse
+import json
 from pathlib import Path
 import sys
 
 import bpy
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 
 
 def camera_at(scene, frame):
@@ -31,6 +37,9 @@ def main():
     parser.add_argument("--frames", help="comma list for stills")
     parser.add_argument("--samples", type=int)
     parser.add_argument("--resume", action="store_true", help="keep frames already in the folder")
+    parser.add_argument("--registry", help="Path to production-registry.json (auto-discovered if omitted)")
+    parser.add_argument("--scene-role", choices=("stage", "set"), default="stage")
+    parser.add_argument("--locked", action="store_true", help="Mark recorded render provenance as locked footage")
     o = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if o.frames:
         frames = [int(x) for x in o.frames.split(",")]
@@ -38,6 +47,11 @@ def main():
         frames = list(range(o.start, o.end + 1))
     else:
         parser.error("Give --start and --end, or --frames")
+    # Hard-stop on ownership violations BEFORE creating folders or rendering any frame.
+    own = ownership.validate_open_scene(registry_path=o.registry, scene_role=o.scene_role)
+    if not own["pass"]:
+        print(json.dumps({"ok": False, "blocked": True, "stage": "draft_render", "ownership": own}, indent=2))
+        sys.exit(2)
     # Blender reads a bare relative render path from the drive root. Make it absolute here.
     folder = o.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -63,6 +77,24 @@ def main():
         scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
     missing = [f for f in frames if not (folder / f"f_{f:04d}.png").is_file()]
+    if not missing and own.get("registry"):
+        active_cam = camera_at(scene, frames[0])
+        action_name = ""
+        for obj in scene.objects:
+            if obj.type == "ARMATURE" and obj.animation_data and obj.animation_data.action:
+                action_name = obj.animation_data.action.name
+                break
+        out_target = folder / f"f_{frames[0]:04d}.png" if len(frames) == 1 else folder
+        ownership.record_render_provenance(
+            own["registry"],
+            output_path=out_target,
+            scene_path=bpy.data.filepath,
+            camera=active_cam.name if active_cam else "",
+            action=action_name,
+            frame_range=(min(frames), max(frames)),
+            asset_revisions=own.get("asset_revisions", {}),
+            locked=o.locked,
+        )
     print("DRAFT", "FAIL missing " + str(missing) if missing else "DONE", len(frames), "frames")
     sys.exit(bool(missing))
 

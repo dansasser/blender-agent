@@ -29,7 +29,7 @@ Ask the director which lane fits the job (unless already stated):
 
 ## Staged Set Build
 
-Consult [Library assembly conventions](references/library-assembly.md) for folder structure, relative-path linking vs. appending/overrides and cleanliness rules. Run [set_check.py](scripts/set_check.py) to audit links, collections, stray source lights/cameras and scene bounds.
+Consult [Library assembly conventions](references/library-assembly.md) for folder structure, relative-path linking, minimal Library Overrides, and cleanliness rules. Run [set_check.py](scripts/set_check.py) (which enforces [ownership.py](../../tools/ownership.py)) to audit links, ownership provenance, collections, stray source lights/cameras and scene bounds.
 
 ### Gate 1 · Layout and scale blockout
 Block out the footprint, floor heights, walls/terrain extents, doorways, hero zones and travel paths in neutral gray.
@@ -46,7 +46,7 @@ Build clean shells, floors, walls, ceilings, terrain, doors and windows at real-
 ### Gate 3 · Asset assembly
 Populate the location from approved versioned assets in `Assets/`:
 - **Fixed set geometry** (architecture modules, fixed cabinetry, large immovable fixtures): **Link** with relative paths (`//...`).
-- **Movable or rigged assets** (doors, chairs, vehicles, hero props, characters): **Append** or link with **Library Overrides** so transforms and poses remain editable.
+- **Movable or rigged assets** (doors, chairs, vehicles, hero props, characters): **Link** with relative paths (`//...`) and apply minimal **Library Overrides** via [place_asset.py](../stage-setup/scripts/place_asset.py) so transforms, poses, and rig controls remain editable while meshes, shape keys, drivers, and armature rest data stay authoritative on the master. **Never Append** production assets.
 - **Always exclude** source studio lights, turnaround cameras and review helpers stored inside asset files.
 - Never silently rebuild a missing hero asset as primitives inside the set — flag the gap and route it to [asset-creation](../asset-creation/SKILL.md).
 
@@ -59,3 +59,7 @@ Populate the location from approved versioned assets in `Assets/`:
    - collection layout and world bounds are clean
 4. Deliver inspection stills (wide, reverse, key sightlines) and a summary of linked dependencies, open gaps and version path.
 5. **STOP.** After approval, hand off the versioned set file to [stage-setup](../stage-setup/SKILL.md) for story-time-zero marks, contact checks and reset verification.
+
+## Single-Asset & Product Shots (Minimal Studio Set)
+
+There is no single-asset exemption from the ownership contract. Even a single-asset flyer or product render links the approved asset master onto a minimal studio set master (backdrop/sweep, anchor, and light rig) inside a stage scene using the exact same [place_asset.py](../stage-setup/scripts/place_asset.py) and [ownership.py](../../tools/ownership.py) routine.

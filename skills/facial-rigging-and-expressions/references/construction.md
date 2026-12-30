@@ -38,7 +38,7 @@ Measure depth from the actual face surface. Multiply each detail's reveal by jaw
 
 ## Fit back to the set
 
-Append only the actor collection into a disposable copy. Capture the previous root and named bone bases before unlinking the old actor in memory. Restore them on the candidate. Preserve grip-specific local matrices, parent inverses and world marks for external children. Resolve renamed objects by collection and identity.
+Author and test facial updates on the actor master, then promote via [promote.py](../../asset-creation/scripts/promote.py) (which checks bone, slider, shape-key, and driver compatibility before updating `<id>_approved.blend`). In stage scenes, link the approved actor collection with minimal Library Overrides via [place_asset.py](../../stage-setup/scripts/place_asset.py) rather than appending locally, and verify with [ownership.py](../../../tools/ownership.py).
 
 Check the entire actor’s wardrobe, headwear, hand attachments and prop contacts across every expression. Include oblique views and recheck dependent labels and displays.
 

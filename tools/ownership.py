@@ -1,0 +1,694 @@
+"""Authoritative BlenderBot asset ownership validator and registry helper.
+
+Enforces the single-source-of-truth linking contract across asset masters,
+set masters (including minimal studio sets for single-asset/flyer renders),
+stage/take scenes, camera edits, and render gates.
+
+Can be imported by sibling BlenderBot scripts or invoked directly in Blender:
+  blender -b scene.blend --python tools/ownership.py -- \
+    --registry production-registry.json --scene-role stage --require-pass
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+
+_NUMERIC_SUFFIX_RE = re.compile(r"\.\d{3}$")
+_CUSTOM_PROP_PATH_RE = re.compile(r'^\["(.+)"\]$')
+_ALLOWED_MESH_OVERRIDE_PREFIXES = (
+    "shape_keys.animation_data.drivers",
+    "shape_keys.key_blocks",
+)
+
+
+def strip_blender_suffix(name: str) -> str:
+    """Strip Blender's trailing .001/.002 disambiguation suffix."""
+    return _NUMERIC_SUFFIX_RE.sub("", name)
+
+
+def file_sha256(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def find_registry(start_path: str | Path | None = None) -> Path | None:
+    """Walk upward from start_path (or the open .blend file) to find production-registry.json."""
+    candidate = Path(start_path) if start_path else None
+    if candidate is None:
+        try:
+            import bpy
+            if bpy.data.filepath:
+                candidate = Path(bpy.data.filepath)
+        except ImportError:
+            candidate = None
+    if candidate is None:
+        candidate = Path.cwd()
+    candidate = candidate.expanduser().resolve()
+    cur = candidate if candidate.is_dir() else candidate.parent
+    for folder in (cur, *cur.parents):
+        reg = folder / "production-registry.json"
+        if reg.is_file():
+            return reg
+    return None
+
+
+def load_registry(registry_path: str | Path) -> tuple[Path, dict[str, Any]]:
+    path = Path(registry_path).expanduser().resolve()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.setdefault("schema_version", 1)
+    data.setdefault("assets", {})
+    data.setdefault("scenes", {})
+    data.setdefault("renders", [])
+    return path, data
+
+
+def save_registry(registry_path: str | Path, data: dict[str, Any]) -> None:
+    path = Path(registry_path).expanduser().resolve()
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _norm_key(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
+def _rel_posix(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
+def mark_stale_renders(
+    registry: dict[str, Any],
+    asset_id: str,
+    new_revision: str,
+    new_sha256: str,
+    reason: str,
+) -> list[str]:
+    """Mark renders that depended on an older revision of asset_id as stale.
+
+    Locked renders are never modified on disk; only metadata in the registry
+    tracks staleness so human reviewers can decide what to re-render.
+    """
+    flagged: list[str] = []
+    for entry in registry.get("renders", []):
+        revs = entry.get("asset_revisions", {})
+        if asset_id not in revs:
+            continue
+        used = revs[asset_id]
+        used_sha = used.get("sha256") if isinstance(used, dict) else None
+        used_rev = used.get("revision") if isinstance(used, dict) else used
+        if used_sha != new_sha256 or used_rev != new_revision:
+            entry["stale"] = True
+            reasons = entry.setdefault("stale_reasons", [])
+            msg = f"{asset_id}: rendered with {used_rev}, active is {new_revision} ({reason})"
+            if msg not in reasons:
+                reasons.append(msg)
+            flagged.append(entry.get("output_path", ""))
+        else:
+            # Re-evaluating after rollback: clear stale if all assets now match active
+            all_match = True
+            for aid, info in revs.items():
+                active = registry.get("assets", {}).get(aid)
+                if not active:
+                    continue
+                info_sha = info.get("sha256") if isinstance(info, dict) else None
+                if info_sha and info_sha != active.get("sha256"):
+                    all_match = False
+                    break
+            if all_match:
+                entry["stale"] = False
+                entry["stale_reasons"] = []
+    return flagged
+
+
+def record_render_provenance(
+    registry_path: str | Path,
+    *,
+    output_path: str | Path,
+    scene_path: str | Path,
+    camera: str,
+    action: str | None,
+    frame_range: tuple[int, int] | list[int],
+    asset_revisions: dict[str, dict[str, str]],
+    locked: bool = False,
+) -> dict[str, Any]:
+    reg_path, reg = load_registry(registry_path)
+    root = reg_path.parent
+    out_rel = _rel_posix(Path(output_path), root)
+    scene_rel = _rel_posix(Path(scene_path), root)
+    entry = {
+        "output_path": out_rel,
+        "scene_path": scene_rel,
+        "scene_sha256": file_sha256(scene_path) if Path(scene_path).is_file() else "",
+        "camera": camera,
+        "action": action or "",
+        "frame_range": [int(frame_range[0]), int(frame_range[1])],
+        "asset_revisions": asset_revisions,
+        "locked": bool(locked),
+        "stale": False,
+        "stale_reasons": [],
+        "rendered_at": utc_now_iso(),
+    }
+    renders = reg.setdefault("renders", [])
+    replaced = False
+    for idx, existing in enumerate(renders):
+        if existing.get("output_path") == out_rel:
+            if existing.get("locked"):
+                # Preserve locked footage record untouched; append new record only if path differs
+                return existing
+            renders[idx] = entry
+            replaced = True
+            break
+    if not replaced:
+        renders.append(entry)
+    save_registry(reg_path, reg)
+    return entry
+
+
+def _origin_library(id_block: Any) -> tuple[Any | None, str]:
+    """Return (library_or_none, mode) where mode is 'linked', 'override', or 'local'."""
+    if id_block is None:
+        return None, "local"
+    lib = getattr(id_block, "library", None)
+    if lib is not None:
+        return lib, "linked"
+    ov = getattr(id_block, "override_library", None)
+    if ov is not None:
+        ref = getattr(ov, "reference", None)
+        ref_lib = getattr(ref, "library", None) if ref is not None else None
+        return ref_lib, "override"
+    return None, "local"
+
+
+def _add_failure(
+    failures: list[dict[str, Any]],
+    *,
+    failing_object: str,
+    datablock_type: str,
+    expected_source: str,
+    observed_source: str,
+    rule_violated: str,
+    repair_required: str,
+) -> None:
+    failures.append({
+        "failing_object": failing_object,
+        "datablock_type": datablock_type,
+        "expected_source": expected_source,
+        "observed_source": observed_source,
+        "rule_violated": rule_violated,
+        "repair_required": repair_required,
+    })
+
+
+def validate_open_scene(
+    registry_path: str | Path | None = None,
+    *,
+    scene_role: str = "stage",
+    asset_id: str | None = None,
+) -> dict[str, Any]:
+    """Validate the currently open Blender scene against the asset ownership contract."""
+    import bpy
+
+    scene_file = Path(bpy.data.filepath).resolve() if bpy.data.filepath else None
+    reg_file = Path(registry_path).expanduser().resolve() if registry_path else find_registry(scene_file)
+    registry: dict[str, Any] = {}
+    project_root: Path | None = None
+    if reg_file and reg_file.is_file():
+        reg_file, registry = load_registry(reg_file)
+        project_root = reg_file.parent
+
+    failures: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    asset_revisions: dict[str, dict[str, str]] = {}
+
+    assets = registry.get("assets", {})
+    # Build lookup tables from registry
+    active_path_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+    release_path_to_asset: dict[str, tuple[str, str, dict[str, Any]]] = {}
+    col_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+    obj_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+    mesh_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+    mat_name_to_asset: dict[str, tuple[str, dict[str, Any]]] = {}
+
+    if project_root is not None:
+        for aid, info in assets.items():
+            active_rel = info.get("active_library_path", "")
+            if active_rel:
+                active_abs = (project_root / active_rel).resolve()
+                active_path_to_asset[_norm_key(active_abs)] = (aid, info)
+            for rel_entry in info.get("releases", []):
+                rpath = rel_entry.get("path", "")
+                if rpath:
+                    rabs = (project_root / rpath).resolve()
+                    release_path_to_asset[_norm_key(rabs)] = (aid, rel_entry.get("revision", ""), info)
+            cname = info.get("collection_name")
+            if cname:
+                col_name_to_asset[cname] = (aid, info)
+            sig = info.get("signature", {})
+            for oname in sig.get("objects", []):
+                obj_name_to_asset[oname] = (aid, info)
+            for mname in sig.get("meshes", []):
+                mesh_name_to_asset[mname] = (aid, info)
+            for matname in sig.get("materials", []):
+                mat_name_to_asset[matname] = (aid, info)
+
+    # 1. Inspect bpy.data.libraries (including transitive/nested library chains)
+    lib_status: dict[str, dict[str, Any]] = {}
+    for lib in sorted(bpy.data.libraries, key=lambda item: item.name):
+        raw_fp = lib.filepath or ""
+        is_relative = raw_fp.startswith("//")
+        abs_fp = Path(bpy.path.abspath(raw_fp)).resolve() if raw_fp else None
+        exists = bool(abs_fp and abs_fp.is_file() and not getattr(lib, "is_missing", False))
+        parent_lib = getattr(lib, "parent", None)
+        chain = [raw_fp]
+        p = parent_lib
+        while p is not None:
+            chain.append(p.filepath)
+            p = getattr(p, "parent", None)
+
+        entry_info: dict[str, Any] = {
+            "name": lib.name,
+            "filepath": raw_fp,
+            "resolved": str(abs_fp) if abs_fp else "",
+            "is_relative": is_relative,
+            "exists": exists,
+            "nested_chain": chain,
+            "asset_id": None,
+            "approved": False,
+        }
+        lib_status[lib.name] = entry_info
+
+        if raw_fp and not is_relative:
+            _add_failure(
+                failures,
+                failing_object=lib.name,
+                datablock_type="LIBRARY",
+                expected_source="Relative '//' path inside the project",
+                observed_source=raw_fp,
+                rule_violated="ABSOLUTE_LIBRARY_PATH",
+                repair_required="Convert library filepath to a relative '//' path with bpy.ops.file.make_paths_relative() or re-link via place_asset.py.",
+            )
+
+        if not exists:
+            _add_failure(
+                failures,
+                failing_object=lib.name,
+                datablock_type="LIBRARY",
+                expected_source=raw_fp or "Existing approved master library",
+                observed_source=f"missing file ({abs_fp})",
+                rule_violated="MISSING_LIBRARY",
+                repair_required="Restore the missing master .blend file or re-link to the canonical approved active path.",
+            )
+            continue
+
+        if project_root is not None and abs_fp is not None:
+            key = _norm_key(abs_fp)
+            if key in active_path_to_asset:
+                aid, ainfo = active_path_to_asset[key]
+                entry_info["asset_id"] = aid
+                actual_sha = file_sha256(abs_fp)
+                expected_sha = ainfo.get("sha256", "")
+                if expected_sha and actual_sha != expected_sha:
+                    _add_failure(
+                        failures,
+                        failing_object=lib.name,
+                        datablock_type="LIBRARY",
+                        expected_source=f"{ainfo['active_library_path']} (sha256={expected_sha[:12]})",
+                        observed_source=f"{raw_fp} (sha256={actual_sha[:12]})",
+                        rule_violated="STALE_OR_MODIFIED_MASTER_SHA",
+                        repair_required="Promote the master cleanly with promote.py or roll back to the registered approved revision.",
+                    )
+                else:
+                    entry_info["approved"] = True
+                    asset_revisions[aid] = {
+                        "revision": ainfo.get("approved_revision", ""),
+                        "sha256": actual_sha,
+                        "path": ainfo.get("active_library_path", ""),
+                    }
+            elif key in release_path_to_asset:
+                aid, rel_rev, ainfo = release_path_to_asset[key]
+                _add_failure(
+                    failures,
+                    failing_object=lib.name,
+                    datablock_type="LIBRARY",
+                    expected_source=ainfo.get("active_library_path", ""),
+                    observed_source=f"{raw_fp} (pinned release {rel_rev})",
+                    rule_violated="STALE_REVISION_LINK",
+                    repair_required=f"Relink '{aid}' to canonical active path '{ainfo.get('active_library_path', '')}' instead of versioned release '{rel_rev}'.",
+                )
+            elif assets:
+                _add_failure(
+                    failures,
+                    failing_object=lib.name,
+                    datablock_type="LIBRARY",
+                    expected_source="Registered approved asset/set master in production-registry.json",
+                    observed_source=f"{raw_fp} (unregistered or non-master .blend)",
+                    rule_violated="NON_MASTER_LIBRARY_SOURCE",
+                    repair_required="Remove links to non-master/take files and link only registered approved masters via place_asset.py.",
+                )
+
+    # Track which registered assets have at least one valid linked/overridden instance
+    linked_asset_ids: set[str] = set()
+    for obj in bpy.data.objects:
+        olib, omode = _origin_library(obj)
+        if omode in ("linked", "override") and olib is not None:
+            linfo = lib_status.get(olib.name)
+            if linfo and linfo.get("asset_id"):
+                linked_asset_ids.add(linfo["asset_id"])
+
+    # 2. Check collections for appended/local copies of registered assets
+    for col in sorted(bpy.data.collections, key=lambda c: c.name):
+        clib, cmode = _origin_library(col)
+        base_col = strip_blender_suffix(col.name)
+        if base_col in col_name_to_asset:
+            aid, ainfo = col_name_to_asset[base_col]
+            if scene_role == "asset" and asset_id == aid:
+                continue
+            if cmode == "local":
+                _add_failure(
+                    failures,
+                    failing_object=col.name,
+                    datablock_type="COLLECTION",
+                    expected_source=ainfo.get("active_library_path", ""),
+                    observed_source=f"local collection in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated="APPENDED_ASSET_COLLECTION",
+                    repair_required=f"Delete local collection '{col.name}' and link '{ainfo.get('collection_name')}' from '{ainfo.get('active_library_path')}' via place_asset.py.",
+                )
+            elif clib is not None:
+                linfo = lib_status.get(clib.name, {})
+                if linfo.get("asset_id") != aid:
+                    _add_failure(
+                        failures,
+                        failing_object=col.name,
+                        datablock_type="COLLECTION",
+                        expected_source=ainfo.get("active_library_path", ""),
+                        observed_source=clib.filepath,
+                        rule_violated="NESTED_OR_WRONG_MASTER_COLLECTION",
+                        repair_required=f"Relink collection '{col.name}' directly from '{ainfo.get('active_library_path')}' instead of '{clib.filepath}'.",
+                    )
+
+    # 3. Check objects, mesh data, armature data, shape keys, drivers, and materials
+    scene_objs = list(bpy.context.scene.objects) if bpy.context.scene else list(bpy.data.objects)
+    checked_objs = {o.as_pointer(): o for o in scene_objs}
+    for o in bpy.data.objects:
+        checked_objs.setdefault(o.as_pointer(), o)
+
+    for obj in sorted(checked_objs.values(), key=lambda o: o.name):
+        olib, omode = _origin_library(obj)
+        base_obj = strip_blender_suffix(obj.name)
+        matched_asset: tuple[str, dict[str, Any]] | None = obj_name_to_asset.get(base_obj)
+        if matched_asset is None and obj.data is not None:
+            matched_asset = mesh_name_to_asset.get(strip_blender_suffix(obj.data.name))
+
+        # Asset-master mode: allow the asset's own objects, reject embedded duplicates of OTHER assets
+        if scene_role == "asset" and asset_id is not None:
+            if matched_asset is not None and matched_asset[0] == asset_id:
+                pass
+            elif matched_asset is not None and matched_asset[0] != asset_id and omode == "local":
+                other_id, other_info = matched_asset
+                _add_failure(
+                    failures,
+                    failing_object=obj.name,
+                    datablock_type="OBJECT",
+                    expected_source=other_info.get("active_library_path", ""),
+                    observed_source=f"embedded local duplicate inside asset '{asset_id}'",
+                    rule_violated="EMBEDDED_DUPLICATE_ASSET",
+                    repair_required=f"Remove embedded duplicate '{obj.name}' from '{asset_id}' and link '{other_id}' at set/stage assembly instead.",
+                )
+            continue
+
+        # Stage / Set mode checks
+        if omode == "local":
+            if matched_asset is not None:
+                aid, ainfo = matched_asset
+                rule = "UNAUTHORIZED_LOCAL_DUPLICATE" if aid in linked_asset_ids else "LOCAL_PRODUCTION_OBJECT"
+                _add_failure(
+                    failures,
+                    failing_object=obj.name,
+                    datablock_type="OBJECT",
+                    expected_source=ainfo.get("active_library_path", ""),
+                    observed_source=f"local object in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated=rule,
+                    repair_required=f"Delete local object '{obj.name}' and link/override from '{ainfo.get('active_library_path')}' via place_asset.py.",
+                )
+                continue
+            # In a stage scene with a registry, local production geometry (MESH/ARMATURE) is forbidden
+            # unless explicitly tagged as a non-asset stage helper.
+            if scene_role == "stage" and assets and obj.type in ("MESH", "ARMATURE") and not obj.get("stage_helper", False):
+                _add_failure(
+                    failures,
+                    failing_object=obj.name,
+                    datablock_type=obj.type,
+                    expected_source="Linked approved asset or studio set master in production-registry.json",
+                    observed_source=f"local {obj.type} object in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated="UNLINKED_STAGE_GEOMETRY",
+                    repair_required=f"Move '{obj.name}' into an approved asset or studio set master and link it via place_asset.py.",
+                )
+            continue
+
+        # Object is linked or overridden: verify its library matches expected master
+        if olib is not None and matched_asset is not None:
+            aid, ainfo = matched_asset
+            linfo = lib_status.get(olib.name, {})
+            if linfo.get("asset_id") != aid:
+                _add_failure(
+                    failures,
+                    failing_object=obj.name,
+                    datablock_type="OBJECT",
+                    expected_source=ainfo.get("active_library_path", ""),
+                    observed_source=olib.filepath,
+                    rule_violated="NON_MASTER_OBJECT_SOURCE",
+                    repair_required=f"Relink '{obj.name}' from canonical master '{ainfo.get('active_library_path')}' instead of '{olib.filepath}'.",
+                )
+
+        # Verify obj.data provenance (Mesh / Armature)
+        if obj.type == "MESH" and obj.data is not None:
+            me = obj.data
+            dlib, dmode = _origin_library(me)
+            expected_src = (
+                matched_asset[1].get("active_library_path", olib.filepath if olib else "")
+                if matched_asset
+                else (olib.filepath if olib else "approved master library")
+            )
+            if dmode == "local":
+                _add_failure(
+                    failures,
+                    failing_object=f"{obj.name} (data={me.name})",
+                    datablock_type="MESH",
+                    expected_source=expected_src,
+                    observed_source=f"local Mesh datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated="LOCALIZED_MESH_DATA",
+                    repair_required=f"Restore linked Mesh datablock on '{obj.name}' from '{expected_src}' via library override resync or re-link.",
+                )
+            elif dmode == "override":
+                ov = me.override_library
+                bad_props = [
+                    p.rna_path
+                    for p in getattr(ov, "properties", [])
+                    if not p.rna_path.startswith(_ALLOWED_MESH_OVERRIDE_PREFIXES)
+                ]
+                if bad_props:
+                    _add_failure(
+                        failures,
+                        failing_object=f"{obj.name} (data={me.name})",
+                        datablock_type="MESH",
+                        expected_source=expected_src,
+                        observed_source=f"forbidden mesh override properties: {bad_props}",
+                        rule_violated="FORBIDDEN_MESH_OVERRIDE",
+                        repair_required=f"Clear local mesh property overrides on '{me.name}'; edit geometry/shape keys only in '{expected_src}'.",
+                    )
+                if dlib is not None and matched_asset is not None:
+                    linfo = lib_status.get(dlib.name, {})
+                    if linfo.get("asset_id") != matched_asset[0]:
+                        _add_failure(
+                            failures,
+                            failing_object=f"{obj.name} (data={me.name})",
+                            datablock_type="MESH",
+                            expected_source=expected_src,
+                            observed_source=dlib.filepath,
+                            rule_violated="NON_MASTER_MESH_SOURCE",
+                            repair_required=f"Relink Mesh '{me.name}' from '{expected_src}'.",
+                        )
+            elif dlib is not None and matched_asset is not None:
+                linfo = lib_status.get(dlib.name, {})
+                if linfo.get("asset_id") != matched_asset[0]:
+                    _add_failure(
+                        failures,
+                        failing_object=f"{obj.name} (data={me.name})",
+                        datablock_type="MESH",
+                        expected_source=expected_src,
+                        observed_source=dlib.filepath,
+                        rule_violated="NON_MASTER_MESH_SOURCE",
+                        repair_required=f"Relink Mesh '{me.name}' from '{expected_src}'.",
+                    )
+
+            # Validate shape keys & drivers on this mesh
+            sk = getattr(me, "shape_keys", None)
+            if sk is not None:
+                ad = getattr(sk, "animation_data", None)
+                found_driver_paths: set[str] = set()
+                if ad and ad.drivers:
+                    for fcurve in ad.drivers:
+                        found_driver_paths.add(fcurve.data_path)
+                        drv = fcurve.driver
+                        broken_reason = None
+                        if not fcurve.is_valid or not drv.is_valid:
+                            broken_reason = "driver.is_valid is False"
+                        else:
+                            for var in drv.variables:
+                                for tgt in var.targets:
+                                    if tgt.id is None:
+                                        broken_reason = f"driver variable '{var.name}' target id is None"
+                                        break
+                                    m = _CUSTOM_PROP_PATH_RE.match(tgt.data_path or "")
+                                    if m:
+                                        prop_name = m.group(1)
+                                        if prop_name not in tgt.id.keys():
+                                            broken_reason = f"missing custom property '{prop_name}' on '{tgt.id.name}'"
+                                            break
+                                if broken_reason:
+                                    break
+                        if broken_reason:
+                            _add_failure(
+                                failures,
+                                failing_object=f"{obj.name}.{me.name}.{fcurve.data_path}",
+                                datablock_type="DRIVER",
+                                expected_source=f"Valid linked driver targeting overridden rig control from {expected_src}",
+                                observed_source=broken_reason,
+                                rule_violated="BROKEN_SHAPE_KEY_DRIVER",
+                                repair_required=f"Fix or resync shape-key driver '{fcurve.data_path}' on '{expected_src}' and verify rig control properties.",
+                            )
+                # Check expected drivers from registered asset signature
+                if matched_asset is not None:
+                    sig_drivers = matched_asset[1].get("signature", {}).get("drivers", {})
+                    base_me = strip_blender_suffix(me.name)
+                    for exp_dp in sig_drivers.get(base_me, []):
+                        if exp_dp not in found_driver_paths:
+                            _add_failure(
+                                failures,
+                                failing_object=f"{obj.name}.{me.name}.{exp_dp}",
+                                datablock_type="DRIVER",
+                                expected_source=f"Driver '{exp_dp}' from {expected_src}",
+                                observed_source="missing driver on shape keys",
+                                rule_violated="MISSING_SHAPE_KEY_DRIVER",
+                                repair_required=f"Resync library override or restore driver '{exp_dp}' on master '{expected_src}'.",
+                            )
+
+            # Check materials on linked/overridden meshes
+            for slot in obj.material_slots:
+                mat = slot.material
+                if mat is None:
+                    continue
+                mlib, mmode = _origin_library(mat)
+                base_mat = strip_blender_suffix(mat.name)
+                if mmode == "local" and base_mat in mat_name_to_asset:
+                    maid, mainfo = mat_name_to_asset[base_mat]
+                    _add_failure(
+                        failures,
+                        failing_object=f"{obj.name} (material={mat.name})",
+                        datablock_type="MATERIAL",
+                        expected_source=mainfo.get("active_library_path", ""),
+                        observed_source=f"local Material datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                        rule_violated="LOCALIZED_MATERIAL",
+                        repair_required=f"Reassign linked material '{base_mat}' from '{mainfo.get('active_library_path', '')}'.",
+                    )
+
+        elif obj.type == "ARMATURE" and obj.data is not None:
+            arm = obj.data
+            alib, amode = _origin_library(arm)
+            if amode == "local":
+                expected_src = (
+                    matched_asset[1].get("active_library_path", olib.filepath if olib else "")
+                    if matched_asset
+                    else (olib.filepath if olib else "approved master library")
+                )
+                _add_failure(
+                    failures,
+                    failing_object=f"{obj.name} (data={arm.name})",
+                    datablock_type="ARMATURE",
+                    expected_source=expected_src,
+                    observed_source=f"local Armature datablock in {scene_file.name if scene_file else '<unsaved>'}",
+                    rule_violated="LOCALIZED_ARMATURE_DATA",
+                    repair_required=f"Restore linked Armature datablock on '{obj.name}' from '{expected_src}'.",
+                )
+
+    passed = len(failures) == 0
+    return {
+        "ok": passed,
+        "pass": passed,
+        "scene": str(scene_file) if scene_file else "",
+        "scene_role": scene_role,
+        "scene_sha256": file_sha256(scene_file) if (scene_file and scene_file.is_file()) else "",
+        "registry": str(reg_file) if reg_file else "",
+        "libraries": list(lib_status.values()),
+        "asset_revisions": asset_revisions,
+        "failure_count": len(failures),
+        "failures": failures,
+        "warnings": warnings,
+    }
+
+
+def assert_ownership_or_raise(
+    registry_path: str | Path | None = None,
+    *,
+    scene_role: str = "stage",
+    asset_id: str | None = None,
+) -> dict[str, Any]:
+    """Run validate_open_scene and raise RuntimeError with JSON diagnostics on failure."""
+    report = validate_open_scene(registry_path=registry_path, scene_role=scene_role, asset_id=asset_id)
+    if not report["pass"]:
+        raise RuntimeError(
+            "Ownership validation failed ("
+            f"{report['failure_count']} violation(s)):\n"
+            + json.dumps(report["failures"], indent=2)
+        )
+    return report
+
+
+def parse_args() -> argparse.Namespace:
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registry", help="Path to production-registry.json (auto-discovered if omitted)")
+    parser.add_argument("--scene-role", choices=("stage", "set", "asset"), default="stage")
+    parser.add_argument("--asset-id", help="Asset id when validating an asset master (--scene-role asset)")
+    parser.add_argument("--report", help="Optional JSON output path")
+    parser.add_argument("--require-pass", action="store_true", help="Exit non-zero if any violation is found (default: exit non-zero on failure)")
+    return parser.parse_args(argv)
+
+
+def main() -> int:
+    args = parse_args()
+    report = validate_open_scene(
+        registry_path=args.registry,
+        scene_role=args.scene_role,
+        asset_id=args.asset_id,
+    )
+    payload = json.dumps(report, indent=2)
+    if args.report:
+        out = Path(args.report).expanduser().resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload + "\n", encoding="utf-8")
+    print(payload)
+    return 0 if report["pass"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

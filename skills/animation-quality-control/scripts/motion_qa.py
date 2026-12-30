@@ -3,6 +3,12 @@ import math
 import runpy
 from collections import Counter
 from pathlib import Path
+import sys
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 
 _reports = runpy.run_path(str(Path(__file__).parent / "upstream" / "algorithms.py"))
 contact_report = _reports["contact_report"]
@@ -143,3 +149,8 @@ def clearance(points, *, axis, limit, direction, scale, minimum_m):
         raise ValueError("Invalid geometry or margin")
     gap = min(gaps)
     return dict(status="pass" if gap >= minimum_m else "fail", gap_m=gap)
+
+
+def ownership_report(registry_path=None, *, scene_role='stage'):
+    """Run the authoritative asset ownership audit and return asset revisions + failures."""
+    return ownership.validate_open_scene(registry_path=registry_path, scene_role=scene_role)

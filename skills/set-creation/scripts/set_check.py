@@ -16,6 +16,11 @@ import sys
 import bpy
 from mathutils import Vector
 
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
+
 ASSET_NAME_HINTS = ("asset", "prop", "char", "character", "hero", "mascot", "studio", "lookdev")
 RENDERABLE_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "CURVES"}
 
@@ -24,6 +29,8 @@ def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", help="Optional JSON output path for audit results")
+    parser.add_argument("--registry", help="Optional path to production-registry.json (auto-discovered if omitted)")
+    parser.add_argument("--scene-role", choices=("set", "stage"), default="set")
     return parser.parse_args(argv)
 
 
@@ -203,8 +210,11 @@ def main():
     libraries, missing, absolute = audit_libraries()
     collections, stray_lights, stray_cameras = audit_collections_and_strays()
     bounds = scene_bounds()
+    own = ownership.validate_open_scene(registry_path=args.registry, scene_role=args.scene_role)
 
     warnings = []
+    if not own["pass"]:
+        warnings.append(str(own["failure_count"]) + " asset ownership violation(s) detected (see ownership.failures).")
     if missing:
         warnings.append(f"{len(missing)} missing linked library file(s): {', '.join(missing)}")
     if absolute:
@@ -225,8 +235,9 @@ def main():
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
         "scene_bounds": bounds,
+        "ownership": own,
         "warnings": warnings,
-        "ok": len(warnings) == 0,
+        "ok": len(warnings) == 0 and own["pass"],
     }
 
     if args.report:
@@ -234,6 +245,8 @@ def main():
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if not report["ok"]:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

@@ -71,3 +71,9 @@ python3 -B tools/agent.py
 ```
 
 A **found** result confirms the checker located a program. Test the [two Blender connections](READINESS.md) independently. Keep local settings out of the release and the shared project brief.
+
+## Quick Reference: Ownership & Promotion
+
+- Place an approved asset: `blender -b stage.blend --python skills/stage-setup/scripts/place_asset.py -- --registry production-registry.json --asset <id> --override --verify-reload`
+- Validate a stage: `blender -b stage.blend --python tools/ownership.py -- --registry production-registry.json --require-pass`
+- Promote / roll back a master: `python -B skills/asset-creation/scripts/promote.py promote|rollback --registry production-registry.json --asset-id <id> --revision v002 --verify-dependents`

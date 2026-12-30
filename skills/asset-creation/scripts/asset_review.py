@@ -27,6 +27,11 @@ import sys
 import numpy as np
 
 import bpy
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 from mathutils import Vector
 
 SCALE_TOL = 1e-4
@@ -307,6 +312,7 @@ def validate_collection(name):
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
         "front_convention": "-Y forward, +Z up",
+        "ownership": ownership.validate_open_scene(registry_path=args.registry, scene_role="asset", asset_id=args.asset_id) if args.registry else None,
         "warnings": warnings,
         "ok": len(warnings) == 0,
     }

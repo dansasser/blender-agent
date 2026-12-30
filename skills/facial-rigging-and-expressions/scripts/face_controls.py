@@ -1,7 +1,14 @@
-"""Static face utilities. Accept a local Blender armature using the studio slider names."""
+"""Static face utilities. Accept an overridden (linked) or master Blender armature using the studio slider names."""
 from contextlib import contextmanager
 import math
+from pathlib import Path
+import sys
 import bpy
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 
 SIDES = ("R", "L")
 SLIDERS = tuple(name+" "+side for side in SIDES
@@ -80,3 +87,10 @@ def probe(rig, parts):
     if original!=sample():
         raise ValueError("Failed to restore initial geometry")
     return {"sliders":16,"expressions":6,"speech":6,"restored":True}
+
+
+def verify_face_ownership(rig, registry_path=None):
+    """Verify that linked/overridden head mesh, shape keys, and drivers remain authoritative."""
+    if rig.type != "ARMATURE":
+        raise ValueError("Expected an Armature object")
+    return ownership.assert_ownership_or_raise(registry_path=registry_path, scene_role="stage")

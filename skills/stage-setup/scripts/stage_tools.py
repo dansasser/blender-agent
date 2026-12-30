@@ -9,6 +9,11 @@ import sys
 import bpy
 from mathutils.bvhtree import BVHTree
 
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
+
 
 def refresh():
     """Call after editing marks or switching scenes. Never cache the old layer."""
@@ -131,3 +136,8 @@ if __name__ == '__main__':
     state = snapshot()
     with target.open('x', encoding='utf-8') as output:
         json.dump(state, output, ensure_ascii=False, allow_nan=False)
+
+
+def ownership_provenance(registry_path=None, *, scene_role='stage'):
+    """Validate open stage ownership and return provenance metadata."""
+    return ownership.validate_open_scene(registry_path=registry_path, scene_role=scene_role)

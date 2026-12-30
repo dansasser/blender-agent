@@ -94,3 +94,7 @@ Step up the approved hair/fur blockout (and fine surface detail) to the exact le
 Do **not** rig inside the same pass as initial modeling. Once the director approves the packaged asset:
 - Hand off body, limb, prop and movement setup to [character-articulation](../character-articulation/SKILL.md).
 - Hand off facial controls and expression sheets to [facial-rigging-and-expressions](../facial-rigging-and-expressions/SKILL.md).
+
+## Master Promotion, Compatibility & Rollback
+
+Every approved asset master is registered and promoted with [promote.py](scripts/promote.py), which stores immutable releases under `assets/<category>/<id>/releases/<id>-v00X.blend` and atomically updates the canonical active master `assets/<category>/<id>/<id>_approved.blend` (cross-platform, no symlinks). Promotion verifies dependency closure (no embedded duplicates of other registered assets) and checks structural compatibility (collections, objects, meshes, bones, rig custom properties, shape keys, and driver validity). Incompatible structural changes stop promotion with a migration report instead of silently breaking scenes. Use `promote.py rollback` to restore any prior immutable release cleanly.

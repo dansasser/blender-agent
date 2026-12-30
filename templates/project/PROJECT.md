@@ -44,3 +44,8 @@ Use [the learning register](LEARNING.md) for reusable lessons. Keep private prod
 | Candidate and relative review path | |
 | Director’s decision and remaining issues | Pending |
 | Next authorized action | |
+
+## Asset Registry & Ownership
+
+- **Registry:** `production-registry.json` tracks approved active masters (`<id>_approved.blend`), immutable releases (`releases/<id>-v00X.blend`), SHA-256 digests, linked scenes, and render provenance.
+- **Unified routine:** Single-asset flyer/product renders link the approved asset onto a minimal studio set master (backdrop + anchor + light rig) using the same linking and ownership checks as full sets.

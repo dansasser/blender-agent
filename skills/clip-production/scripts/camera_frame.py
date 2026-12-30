@@ -21,7 +21,13 @@ import math
 import os
 import sys
 
+from pathlib import Path
 import bpy
+
+_TOOLS_DIR = Path(__file__).resolve().parents[3] / 'tools'
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 import numpy as np
 from mathutils import Vector
 
@@ -335,13 +341,19 @@ if __name__ == "__main__":
     p.add_argument("--safe", type=float, nargs=4, default=DEFAULT_SAFE, help="left bottom right top in [0,1]")
     p.add_argument("--frames", help="e.g. 1,12,24 or 1-120:4 (include endpoints)")
     p.add_argument("--save", help="save the resulting .blend")
+    p.add_argument("--registry", help="Optional path to production-registry.json (auto-discovered if omitted)")
     p.add_argument("--require-pass", action="store_true",
                    help='exit with status 1 when the result has "pass": false')
     p.prog = os.path.basename(__file__)
     args = vars(p.parse_args(_argv()))
     require_pass = args.pop("require_pass")
     save = args.pop("save", None)
+    registry = args.pop("registry", None)
     try:
+        own = ownership.validate_open_scene(registry_path=registry, scene_role="stage")
+        if not own["pass"]:
+            _emit({"ok": False, "pass": False, "error": "Ownership validation failed", "ownership": own})
+            sys.exit(2)
         if save and not save.lower().endswith(".blend"):
             raise ValueError("--save needs a .blend filename")
         result = run(**args)
