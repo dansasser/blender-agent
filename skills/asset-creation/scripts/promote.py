@@ -534,63 +534,64 @@ def cmd_register(args: argparse.Namespace) -> int:
     asset_dir = project_root / "assets" / category / asset_id
     rel_file = asset_dir / "releases" / f"{asset_id}-{rev}.blend"
     active_file = asset_dir / f"{asset_id}_approved.blend"
-    if rel_file.exists():
-        raise FileExistsError(f"Immutable release already exists: {rel_file}")
     rel_file.parent.mkdir(parents=True, exist_ok=True)
-    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
-    if backup:
-        shutil.copy2(active_file, backup)
-    try:
-        _install_master_copy(blender_exe, src, rel_file)
-        _install_master_copy(blender_exe, src, active_file)
-    except Exception:
+    with ownership.registry_lock(reg_file):
         if rel_file.exists():
-            rel_file.unlink()
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        elif active_file.exists():
-            active_file.unlink()
-        raise
-    sha = ownership.file_sha256(active_file)
-    rel_sha = ownership.file_sha256(rel_file)
+            raise FileExistsError(f"Immutable release already exists: {rel_file}")
+        backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+        if backup:
+            shutil.copy2(active_file, backup)
+        try:
+            _install_master_copy(blender_exe, src, rel_file)
+            _install_master_copy(blender_exe, src, active_file)
+        except Exception:
+            if rel_file.exists():
+                rel_file.unlink()
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            elif active_file.exists():
+                active_file.unlink()
+            raise
+        sha = ownership.file_sha256(active_file)
+        rel_sha = ownership.file_sha256(rel_file)
 
-    reg.setdefault("assets", {})[asset_id] = {
-        "asset_id": asset_id,
-        "category": category,
-        "collection_name": col_name,
-        "active_library_path": ownership._rel_posix(active_file, project_root),
-        "approved_revision": rev,
-        "sha256": sha,
-        "releases": [
-            {
-                "revision": rev,
-                "path": ownership._rel_posix(rel_file, project_root),
-                "sha256": rel_sha,
-                "promoted_at": ownership.utc_now_iso(),
-            }
-        ],
-        "signature": sig,
-    }
-    entry = reg["assets"][asset_id]
+        reg.setdefault("assets", {})[asset_id] = {
+            "asset_id": asset_id,
+            "category": category,
+            "collection_name": col_name,
+            "active_library_path": ownership._rel_posix(active_file, project_root),
+            "approved_revision": rev,
+            "sha256": sha,
+            "releases": [
+                {
+                    "revision": rev,
+                    "path": ownership._rel_posix(rel_file, project_root),
+                    "sha256": rel_sha,
+                    "promoted_at": ownership.utc_now_iso(),
+                }
+            ],
+            "signature": sig,
+        }
+        entry = reg["assets"][asset_id]
 
-    def _register_commit(fresh):
-        if asset_id in fresh.get("assets", {}):
-            raise RuntimeError(f"Asset '{asset_id}' is already registered. Use promote instead of register.")
-        fresh.setdefault("assets", {})[asset_id] = entry
+        def _register_commit(fresh):
+            if asset_id in fresh.get("assets", {}):
+                raise RuntimeError(f"Asset '{asset_id}' is already registered. Use promote instead of register.")
+            fresh.setdefault("assets", {})[asset_id] = entry
 
-    try:
-        _commit_registry(reg_file, _register_commit)
-    except Exception:
-        if rel_file.exists():
-            rel_file.unlink()
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        elif active_file.exists():
-            active_file.unlink()
-        raise
-    finally:
-        if backup and backup.exists():
-            backup.unlink()
+        try:
+            _commit_registry(reg_file, _register_commit)
+        except Exception:
+            if rel_file.exists():
+                rel_file.unlink()
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            elif active_file.exists():
+                active_file.unlink()
+            raise
+        finally:
+            if backup and backup.exists():
+                backup.unlink()
     print(json.dumps({
         "ok": True,
         "action": "register",
@@ -668,61 +669,67 @@ def cmd_promote(args: argparse.Namespace) -> int:
     asset_dir = project_root / "assets" / category / asset_id
     rel_file = asset_dir / "releases" / f"{asset_id}-{rev}.blend"
     active_file = project_root / asset_info["active_library_path"]
-    if rel_file.exists():
-        raise FileExistsError(f"Immutable release '{rev}' already exists: {rel_file}")
     rel_file.parent.mkdir(parents=True, exist_ok=True)
-    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
-    if backup:
-        shutil.copy2(active_file, backup)
-    try:
-        _install_master_copy(blender_exe, src, rel_file)
-        _install_master_copy(blender_exe, src, active_file)
-    except Exception:
+    with ownership.registry_lock(reg_file):
+        _, latest = ownership.load_registry(reg_file)
+        latest_info = latest.get("assets", {}).get(asset_id)
+        if not latest_info or latest_info.get("sha256") != asset_info.get("sha256") or latest_info.get("approved_revision") != asset_info.get("approved_revision"):
+            raise RuntimeError("Asset changed while promotion was preparing; retry.")
+        asset_info = latest_info
         if rel_file.exists():
-            rel_file.unlink()
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        raise
-    new_sha = ownership.file_sha256(active_file)
-    rel_sha = ownership.file_sha256(rel_file)
+            raise FileExistsError(f"Immutable release '{rev}' already exists: {rel_file}")
+        backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+        if backup:
+            shutil.copy2(active_file, backup)
+        try:
+            _install_master_copy(blender_exe, src, rel_file)
+            _install_master_copy(blender_exe, src, active_file)
+        except Exception:
+            if rel_file.exists():
+                rel_file.unlink()
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            raise
+        new_sha = ownership.file_sha256(active_file)
+        rel_sha = ownership.file_sha256(rel_file)
 
-    asset_info["approved_revision"] = rev
-    asset_info["sha256"] = new_sha
-    asset_info["signature"] = inspected["signature"]
-    asset_info.setdefault("releases", []).append({
-        "revision": rev,
-        "path": ownership._rel_posix(rel_file, project_root),
-        "sha256": rel_sha,
-        "promoted_at": ownership.utc_now_iso(),
-    })
+        asset_info["approved_revision"] = rev
+        asset_info["sha256"] = new_sha
+        asset_info["signature"] = inspected["signature"]
+        asset_info.setdefault("releases", []).append({
+            "revision": rev,
+            "path": ownership._rel_posix(rel_file, project_root),
+            "sha256": rel_sha,
+            "promoted_at": ownership.utc_now_iso(),
+        })
 
-    new_release = asset_info["releases"][-1]
-    stale_holder = []
+        new_release = asset_info["releases"][-1]
+        stale_holder = []
 
-    def _promote_commit(fresh):
-        current = fresh.get("assets", {}).get(asset_id)
-        if not current:
-            raise KeyError(f"Asset '{asset_id}' not registered; use 'register' first.")
-        releases = list(current.get("releases", []))
-        if not any(item.get("revision") == rev for item in releases):
-            releases.append(new_release)
-        current["approved_revision"] = rev
-        current["sha256"] = new_sha
-        current["signature"] = inspected["signature"]
-        current["releases"] = releases
-        stale_holder.append(ownership.mark_stale_renders(fresh, asset_id, rev, new_sha, reason=f"promoted {rev}"))
+        def _promote_commit(fresh):
+            current = fresh.get("assets", {}).get(asset_id)
+            if not current:
+                raise KeyError(f"Asset '{asset_id}' not registered; use 'register' first.")
+            releases = list(current.get("releases", []))
+            if not any(item.get("revision") == rev for item in releases):
+                releases.append(new_release)
+            current["approved_revision"] = rev
+            current["sha256"] = new_sha
+            current["signature"] = inspected["signature"]
+            current["releases"] = releases
+            stale_holder.append(ownership.mark_stale_renders(fresh, asset_id, rev, new_sha, reason=f"promoted {rev}"))
 
-    try:
-        _commit_registry(reg_file, _promote_commit)
-    except Exception:
-        if rel_file.exists():
-            rel_file.unlink()
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        raise
-    finally:
-        if backup and backup.exists():
-            backup.unlink()
+        try:
+            _commit_registry(reg_file, _promote_commit)
+        except Exception:
+            if rel_file.exists():
+                rel_file.unlink()
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            raise
+        finally:
+            if backup and backup.exists():
+                backup.unlink()
     stale_flagged = stale_holder[0] if stale_holder else []
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []
@@ -765,42 +772,48 @@ def cmd_rollback(args: argparse.Namespace) -> int:
 
     inspected = _inspect_master(blender_exe, rel_abs, asset_info["collection_name"], reg_file, asset_id)
     active_file = project_root / asset_info["active_library_path"]
-    backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
-    if backup:
-        shutil.copy2(active_file, backup)
-    try:
-        _install_master_copy(blender_exe, rel_abs, active_file)
-    except Exception:
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        raise
-    actual_sha = ownership.file_sha256(active_file)
+    with ownership.registry_lock(reg_file):
+        _, latest = ownership.load_registry(reg_file)
+        latest_info = latest.get("assets", {}).get(asset_id)
+        if not latest_info or latest_info.get("sha256") != asset_info.get("sha256") or latest_info.get("approved_revision") != asset_info.get("approved_revision"):
+            raise RuntimeError("Asset changed while rollback was preparing; retry.")
+        asset_info = latest_info
+        backup = active_file.with_suffix(active_file.suffix + ".bak") if active_file.exists() else None
+        if backup:
+            shutil.copy2(active_file, backup)
+        try:
+            _install_master_copy(blender_exe, rel_abs, active_file)
+        except Exception:
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            raise
+        actual_sha = ownership.file_sha256(active_file)
 
-    asset_info["approved_revision"] = args.revision
-    asset_info["sha256"] = actual_sha
-    asset_info["signature"] = inspected["signature"]
-    stale_holder = []
+        asset_info["approved_revision"] = args.revision
+        asset_info["sha256"] = actual_sha
+        asset_info["signature"] = inspected["signature"]
+        stale_holder = []
 
-    def _rollback_commit(fresh):
-        current = fresh.get("assets", {}).get(asset_id)
-        if not current:
-            raise KeyError(f"Asset '{asset_id}' not registered")
-        current["approved_revision"] = args.revision
-        current["sha256"] = actual_sha
-        current["signature"] = inspected["signature"]
-        stale_holder.append(ownership.mark_stale_renders(
-            fresh, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}"
-        ))
+        def _rollback_commit(fresh):
+            current = fresh.get("assets", {}).get(asset_id)
+            if not current:
+                raise KeyError(f"Asset '{asset_id}' not registered")
+            current["approved_revision"] = args.revision
+            current["sha256"] = actual_sha
+            current["signature"] = inspected["signature"]
+            stale_holder.append(ownership.mark_stale_renders(
+                fresh, asset_id, args.revision, actual_sha, reason=f"rolled back to {args.revision}"
+            ))
 
-    try:
-        _commit_registry(reg_file, _rollback_commit)
-    except Exception:
-        if backup and backup.exists():
-            os.replace(backup, active_file)
-        raise
-    finally:
-        if backup and backup.exists():
-            backup.unlink()
+        try:
+            _commit_registry(reg_file, _rollback_commit)
+        except Exception:
+            if backup and backup.exists():
+                os.replace(backup, active_file)
+            raise
+        finally:
+            if backup and backup.exists():
+                backup.unlink()
     stale_flagged = stale_holder[0] if stale_holder else []
 
     dep_results = _verify_dependents(blender_exe, reg_file, reg, asset_id) if args.verify_dependents else []

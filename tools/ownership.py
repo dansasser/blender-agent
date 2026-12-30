@@ -70,10 +70,23 @@ def find_registry(start_path: str | Path | None = None) -> Path | None:
 
 from contextlib import contextmanager
 
+_REGISTRY_LOCK_DEPTH: dict[str, int] = {}
+
 @contextmanager
 def registry_lock(registry_path: str | Path):
-    """Exclusive lock so placement and promotion cannot overwrite each other's registry snapshot."""
+    """Exclusive lock so placement and promotion cannot overwrite each other's registry snapshot.
+
+    Re-entrant within one process so publication and the registry commit can share one lock.
+    """
     path = Path(registry_path).expanduser().resolve()
+    key = str(path)
+    if _REGISTRY_LOCK_DEPTH.get(key, 0):
+        _REGISTRY_LOCK_DEPTH[key] += 1
+        try:
+            yield
+        finally:
+            _REGISTRY_LOCK_DEPTH[key] -= 1
+        return
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fh = open(lock_path, "a+b")
@@ -88,7 +101,11 @@ def registry_lock(registry_path: str | Path):
         else:
             import fcntl
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-        yield
+        _REGISTRY_LOCK_DEPTH[key] = 1
+        try:
+            yield
+        finally:
+            _REGISTRY_LOCK_DEPTH.pop(key, None)
     finally:
         try:
             fh.seek(0)
@@ -461,7 +478,7 @@ def validate_open_scene(
                     rule_violated="STALE_REVISION_LINK",
                     repair_required=f"Relink '{aid}' to canonical active path '{ainfo.get('active_library_path', '')}' instead of versioned release '{rel_rev}'.",
                 )
-            elif assets:
+            else:
                 _add_failure(
                     failures,
                     failing_object=lib.name,
