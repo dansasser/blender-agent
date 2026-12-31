@@ -356,3 +356,7 @@ For each check use **PASS** for confirmed success, **FAIL** for an observed defe
 **Decision** · The director approves the exact export. Keep everything together: brief, script, assets, stage, clips, voices and mix. Then you can come back and change one thing without starting over.
 
 [Back to the studio](#the-blender-studio-playbook) · [Setup](SETUP.md) · [Troubleshooting](FIELD_GUIDE.md) · [Movement review](ARTICULATION_REVIEW.md)
+
+## Asset Ownership Contract
+
+Every production—from a single-asset studio still to a multi-shot film—links approved asset masters (`assets/<category>/<id>/<id>_approved.blend`) onto set masters (including minimal studio sets) with relative `//` paths and minimal Library Overrides. See [tools/ownership.py](../tools/ownership.py), [place_asset.py](../skills/stage-setup/scripts/place_asset.py), and [promote.py](../skills/asset-creation/scripts/promote.py).

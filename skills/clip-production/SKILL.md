@@ -58,3 +58,7 @@ Time one frame before a long render and tell the director how long the rest will
 ## Check before you show it
 
 Use [the final review](references/final-review.md) on the exported file. Give the director a clickable link **and** the plain path, what changed, whether the file is visual-only or includes sound, and what is still open.
+
+## Render Ownership Gate & Provenance
+
+[draft.py](scripts/draft.py) and [camera_frame.py](scripts/camera_frame.py) run [ownership.py](../../tools/ownership.py) before rendering or framing and hard-stop with a structured violation report (`failing_object`, `expected_source`, `observed_source`, `repair_required`) if any production asset is appended, localized, duplicated, missing, stale, or has a broken driver. On valid renders, `draft.py` records render provenance (scene SHA-256, camera, action, frame range, and linked asset revisions/SHAs) in `production-registry.json` so master promotions automatically flag affected renders as `stale: true` while leaving locked footage untouched on disk.

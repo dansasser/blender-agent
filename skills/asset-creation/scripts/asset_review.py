@@ -27,6 +27,43 @@ import sys
 import numpy as np
 
 import bpy
+
+
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#"):
+                    continue
+                try:
+                    pkg = Path(token)
+                    if not pkg.is_absolute():
+                        pkg = (parent / token).resolve()
+                    if (pkg / "tools" / "ownership.py").is_file():
+                        return pkg / "tools"
+                except (OSError, ValueError):
+                    # Project instructions also contain prose that is not a valid path.
+                    continue
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+_TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 from mathutils import Vector
 
 SCALE_TOL = 1e-4
@@ -58,6 +95,8 @@ def parse_args():
     parser.add_argument("--gray-override", action="store_true",
                         help="Apply non-destructive neutral gray clay review shader for renders")
     parser.add_argument("--report", help="Optional JSON output path for validation metrics")
+    parser.add_argument("--registry", help="Optional production-registry.json for Gate 6 dependency-closure check")
+    parser.add_argument("--asset-id", help="Registered asset_id when running Gate 6 dependency-closure check")
     parser.add_argument("--size", default="960x960", help="Render size WIDTHxHEIGHT (default: 960x960)")
     parser.add_argument("--samples", type=int, default=32, help="Render samples where supported")
     parser.add_argument(
@@ -226,7 +265,7 @@ def _origin_report(objects, bounds):
     return origins, off_pivot
 
 
-def validate_collection(name):
+def validate_collection(name, *, registry=None, asset_id=None):
     col = bpy.data.collections.get(name)
     if col is None:
         raise ValueError(f"Collection not found: {name!r}")
@@ -280,6 +319,11 @@ def validate_collection(name):
             f"checked separately from geometry contact): " + details
         )
 
+    ownership_report = ownership.validate_open_scene(registry_path=registry, scene_role="asset", asset_id=asset_id) if registry else None
+    ownership_failed = ownership_report is not None and not ownership_report.get("pass", False)
+    if ownership_failed:
+        warnings.append("Ownership validation failed; see ownership.failures.")
+
     return {
         "file": bpy.data.filepath or "<unsaved>",
         "collection": name,
@@ -307,8 +351,9 @@ def validate_collection(name):
         "stray_lights": stray_lights,
         "stray_cameras": stray_cameras,
         "front_convention": "-Y forward, +Z up",
+        "ownership": ownership_report,
         "warnings": warnings,
-        "ok": len(warnings) == 0,
+        "ok": len(warnings) == 0 and not ownership_failed,
     }
 
 
@@ -577,7 +622,14 @@ def build_reference_comparisons(reference, out_dir, front_path, closeup_path):
     return compare_path, overlay_path
 
 
+def _ownership_failed(report):
+    own = report.get("ownership")
+    return own is not None and not own.get("pass", False)
+
+
 def render_turnarounds(report, render_dir, gray_override, size_spec, samples, collection_name, reference=None):
+    if _ownership_failed(report):
+        raise RuntimeError("Cannot render turnarounds: ownership validation failed.")
     bounds = report["bounds"]
     if bounds is None:
         raise ValueError("Cannot render turnarounds: no renderable geometry in collection.")
@@ -760,8 +812,11 @@ def main():
     _guard_report_path(args.report)
     reference = _check_reference(args)
     _check_output_collisions(args, reference)
-    report = validate_collection(args.collection)
-    if args.render_dir:
+    report = validate_collection(args.collection, registry=args.registry, asset_id=args.asset_id)
+    ownership_failed = _ownership_failed(report)
+    if ownership_failed and args.render_dir:
+        report["renders"] = []
+    elif args.render_dir:
         result = render_turnarounds(
             report, args.render_dir, args.gray_override, args.size, args.samples, args.collection, reference
         )
@@ -777,6 +832,8 @@ def main():
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if ownership_failed:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

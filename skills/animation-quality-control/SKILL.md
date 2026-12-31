@@ -13,3 +13,7 @@ Gather measurements from a copy in background Blender. Use [motion_qa.py](script
 4. Report failures by pose or frame with maximum error and units. Missing geometry, missing channels, skipped samples or unobserved actions remain open. Recheck evidence after any change. Never repair animation as part of an inspection.
 
 Use [rehearsals and limits](references/tests.md) for practice cases and negative controls. Distinguish mechanical checks from acting quality, visual continuity, sound and the director’s approval.
+
+## Ownership Provenance Check
+
+Call `motion_qa.ownership_report()` (backed by [ownership.py](../../tools/ownership.py)) during motion QA to confirm every linked actor, prop, vehicle, and set resolves cleanly to its approved active revision and SHA-256 in `production-registry.json`.

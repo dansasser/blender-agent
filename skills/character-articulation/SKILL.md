@@ -42,3 +42,7 @@ When the actor hits the set, change the action before the numbers. A hat went th
 ## Show the acting
 
 Read [acting without words](references/acting.md) for reactions, comic timing, loose props and contact with a phone or screen.
+
+## Minimal Library Override Boundary
+
+Animate characters through linked minimal Library Overrides (`pose.bones`, root transforms, rig custom properties, local `Action`/`action_slot`, and attachment constraints). Never localize body/head meshes, shape keys, drivers, or armature rest data in a stage scene; edit those only on the approved character master and promote via [promote.py](../asset-creation/scripts/promote.py).

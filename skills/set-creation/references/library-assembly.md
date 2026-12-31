@@ -17,12 +17,12 @@ MyProject/
 
 Keep the project separate from the `blender-agent` package folder and never default user projects into an unrelated app directory.
 
-## Link vs. Append vs. Library Override
+## Link vs. Minimal Library Override (No Production Appends)
 
 | Need | Method | Why |
 |---|---|---|
 | Fixed set geometry, approved static modules, unchanging props | **Link (relative `//...`)** | Keeps one source of truth; updates cleanly when an approved asset advances |
-| Movable props, breakable items or assets needing unique local meshes | **Append** | Gives full local editability without touching the source library |
+| Movable props, vehicles, characters, or assets needing per-take poses | **Link (`//...`) + Minimal Library Override** | Keeps geometry, shape keys, drivers, and materials authoritative on the master while permitting local transforms, poses, Actions, and rig controls |
 | Linked rigs, articulated props or linked sets with movable parts | **Link + Library Override** | Preserves library updates while allowing local poses, transforms and overrides |
 
 Always check `bpy.data.libraries` paths start with `//`. In Blender, **File → External Data → Make Paths Relative** converts accidental absolute links.
@@ -31,7 +31,7 @@ Always check `bpy.data.libraries` paths start with `//`. In Blender, **File → 
 
 Asset files often keep neutral review lights or turnaround cameras for lookdev. When assembling a set:
 
-- Link or append only the **asset collection** itself, not the whole source scene.
+- Link only the approved **asset collection** itself from the canonical `<id>_approved.blend` active master via [place_asset.py](../../stage-setup/scripts/place_asset.py), never the whole source scene and never by appending local production copies.
 - Verify no `LIGHT` or `CAMERA` objects sit inside linked/asset collections unless a practical light (lamp bulb, neon sign, car headlight) is explicitly part of that asset. Mark an approved practical light by naming the object with the prefix Practical_ (case-insensitive, for example Practical_LampBulb) or by setting the object custom property practical_light to a truthy value. set_check.py accepts only those marked practical lights and still flags unmarked studio lights and cameras.
 - Run [set_check.py](../scripts/set_check.py) after assembly to catch hidden or inherited lights and cameras automatically.
 

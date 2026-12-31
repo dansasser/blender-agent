@@ -3,6 +3,44 @@ import math
 import runpy
 from collections import Counter
 from pathlib import Path
+import sys
+
+
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#"):
+                    continue
+                try:
+                    pkg = Path(token)
+                    if not pkg.is_absolute():
+                        pkg = (parent / token).resolve()
+                    if (pkg / "tools" / "ownership.py").is_file():
+                        return pkg / "tools"
+                except (OSError, ValueError):
+                    # Project instructions also contain prose that is not a valid path.
+                    continue
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+_TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
 
 _reports = runpy.run_path(str(Path(__file__).parent / "upstream" / "algorithms.py"))
 contact_report = _reports["contact_report"]
@@ -143,3 +181,8 @@ def clearance(points, *, axis, limit, direction, scale, minimum_m):
         raise ValueError("Invalid geometry or margin")
     gap = min(gaps)
     return dict(status="pass" if gap >= minimum_m else "fail", gap_m=gap)
+
+
+def ownership_report(registry_path=None, *, scene_role='stage'):
+    """Run the authoritative asset ownership audit and return asset revisions + failures."""
+    return ownership.validate_open_scene(registry_path=registry_path, scene_role=scene_role)

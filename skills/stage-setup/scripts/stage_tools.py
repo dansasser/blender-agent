@@ -10,6 +10,43 @@ import bpy
 from mathutils.bvhtree import BVHTree
 
 
+def _find_tools_dir(start: Path) -> Path:
+    """Locate tools/ownership.py for both repo checkouts and copied skill folders."""
+    import os
+    here = start.resolve()
+    for parent in (here, *here.parents):
+        candidate = parent / "tools" / "ownership.py"
+        if candidate.is_file():
+            return parent / "tools"
+        note = parent / "AGENTS.md"
+        if note.is_file():
+            for line in note.read_text(encoding="utf-8").splitlines():
+                token = line.strip().strip(chr(96)).strip()
+                if not token or token.startswith("#"):
+                    continue
+                try:
+                    pkg = Path(token)
+                    if not pkg.is_absolute():
+                        pkg = (parent / token).resolve()
+                    if (pkg / "tools" / "ownership.py").is_file():
+                        return pkg / "tools"
+                except (OSError, ValueError):
+                    # Project instructions also contain prose that is not a valid path.
+                    continue
+    env = os.environ.get("BLENDER_AGENT_ROOT")
+    if env and (Path(env) / "tools" / "ownership.py").is_file():
+        return Path(env) / "tools"
+    raise ModuleNotFoundError(
+        "Could not locate tools/ownership.py. Run from the Blender Agent package, "
+        "or set BLENDER_AGENT_ROOT to that package folder."
+    )
+
+_TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+import ownership  # noqa: E402
+
+
 def refresh():
     """Call after editing marks or switching scenes. Never cache the old layer."""
     bpy.context.view_layer.update()
@@ -131,3 +168,8 @@ if __name__ == '__main__':
     state = snapshot()
     with target.open('x', encoding='utf-8') as output:
         json.dump(state, output, ensure_ascii=False, allow_nan=False)
+
+
+def ownership_provenance(registry_path=None, *, scene_role='stage'):
+    """Validate open stage ownership and return provenance metadata."""
+    return ownership.validate_open_scene(registry_path=registry_path, scene_role=scene_role)

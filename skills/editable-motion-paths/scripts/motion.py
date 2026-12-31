@@ -10,8 +10,15 @@ _gate = runpy.run_path(str(Path(__file__).with_name("trial_copy.py")))
 
 
 @contextmanager
-def edit(work, rig, bone):
-    mod = _gate["extension"](work, "editable_motion_paths", "2.0.8")
+def edit(work, rig, bone, *, registry=None, scene_role=None, asset_id=None):
+    mod = _gate["extension"](
+        work,
+        "editable_motion_paths",
+        "2.0.8",
+        registry=registry,
+        scene_role=scene_role,
+        asset_id=asset_id,
+    )
     api = importlib.import_module(mod.__name__ + ".api")
     context = bpy.context
     scene = context.scene

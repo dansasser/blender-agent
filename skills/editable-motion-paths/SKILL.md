@@ -15,3 +15,7 @@ Use Blender Lab MCP with Editable Motion Paths 2.0.8. Check the target, control 
 4. On any disagreement discard the copy and explain the failure. Verify the saved candidate in another process before relying on it. Preserve the original and approved frame ranges.
 
 Use the [tests and limits](references/tests.md) to judge the result. Check the exported cadence visually. A successful edit supplies evidence for review only.
+
+## Relative-Path Safe Trial Copies
+
+[trial_copy.py](scripts/trial_copy.py) creates the trial copy as a sibling file in the same directory as `source.blend` (`<stem>.__trial__.blend`) so every `//` relative library path remains identical and valid, and verifies [ownership.py](../../tools/ownership.py) before any motion-path edits run.

@@ -14,9 +14,13 @@ Deliver an editable face that reads in the intended pose, preserves the characte
 
 ## What must survive
 
-1. Record the rig transform, bone names and poses, gaze offsets, grip, clothing, props, attachments and baseline silhouette. Resolve names inside the actor's collection, especially after appending a second actor.
+1. Record the rig transform, bone names and poses, gaze offsets, grip, clothing, props, attachments and baseline silhouette. Resolve names inside the actor's linked/overridden collection (including when placing a second linked instance via [place_asset.py](../stage-setup/scripts/place_asset.py)) without appending local copies.
 2. Keep existing look and brow controls usable. Give each eye separate lids and blink, preserve brow asymmetry and keep the mouth on the curved face. Store expressions as presets with editable controls. Keep the review set outside the actor collection.
 3. Reopen the candidate and test actual evaluated meshes. Check one control at a time, expressions, partial blinks, speech shapes, collisions and restoration. Repeat at the real gaze, with nearby props and wardrobe. Inspect the expression at the intended shot size. List any changes outside the intended facial elements.
 4. Hand off the model, control map, reset, visual evidence, test results and unresolved limits. An expression sheet demonstrates static readability. Leave performance, timing, speech synchronization and body animation open. Treat placement on a production stage as a separate authorized change.
 
 Where the studio maintains a production learning register, update the relevant entry when documenting a discovery. Distinguish the reusable method from one character's measurements.
+
+## Authoritative Facial Ownership
+
+Keep head meshes, shape keys, and shape-key drivers on the approved actor master (`<id>_approved.blend`) driven by custom properties or control bones on the master armature. In stage scenes, animate the overridden rig controls per take while keeping `Head.data`, shape keys, and drivers linked from the master. Verify with `face_controls.verify_face_ownership(rig)` and [ownership.py](../../tools/ownership.py).

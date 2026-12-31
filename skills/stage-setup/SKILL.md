@@ -47,3 +47,7 @@ Give the agent named inspection cameras for room geography, opposite angles and 
 3. In a disposable session, move a camera and verify that nobody moves. Move one grouped prop, check which pieces follow, and verify the reset. Test another frame for inherited animation. Keep these tests out of the saved stage.
 4. Inspect actual views from the reopened file. Report confirmed defects, provisional decisions and untested interactions separately. For each gap record the existing source, location, evidence, required change, affected action and a physical acceptance test. Avoid creating missing assets without authorization.
 5. Hand off the stage path, camera guide, reset instructions, inspection evidence, outstanding asset needs and approval status. Keep creative approval with the director. Stop before animation unless explicitly authorized to continue.
+
+## Asset Ownership & Placement
+
+Always place approved assets and sets with [place_asset.py](scripts/place_asset.py) (relative `//` links from `production-registry.json`, with `--override` for animatable/movable assets and `--verify-reload` to prove reload integrity). Validate every stage with [ownership.py](../../tools/ownership.py). Single-asset flyer or product shots follow the exact same routine by linking the asset onto a minimal studio set master.

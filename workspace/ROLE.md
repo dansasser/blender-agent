@@ -24,3 +24,11 @@ Turn the director's story into a finished video, from the first asset check to t
 - Don't build a new character, set or prop without a yes. Check the library first.
 - Don't invent steps the project doesn't use.
 - Long work runs in the background. Say how long you expect, and report a failure as soon as it happens.
+
+## Asset Ownership Authority
+
+Every production scene—whether a full multi-asset set or a single-asset flyer/product shot on a minimal studio set master—must follow the single-source-of-truth Asset Ownership Contract:
+- **Never Append** production characters, props, vehicles, materials, or sets into a set or stage scene.
+- **Link** approved canonical active masters (`assets/<category>/<id>/<id>_approved.blend`) with relative `//` paths via [place_asset.py](../skills/stage-setup/scripts/place_asset.py) and minimal Library Overrides for animatable rigs/controls.
+- **Promote & roll back** masters only via [promote.py](../skills/asset-creation/scripts/promote.py) (immutable `releases/<id>-v00X.blend` + atomic active copy + compatibility check + stale-render tracking in `production-registry.json`).
+- **Verify** every set, stage, framing, and render gate with [ownership.py](../tools/ownership.py). Never bypass `draft.py` with raw `blender -b` renders or Blender MCP `execute_code` appends.

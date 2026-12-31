@@ -1,6 +1,7 @@
 """Frame-zero revision checks. Import beside stage_tools in Blender."""
 from contextlib import contextmanager
 import bpy
+import stage_tools
 from stage_tools import snapshot, differences
 
 def capture():
@@ -21,6 +22,9 @@ def capture():
     r=scene.render
     state["pixel_aspect"]=[r.pixel_aspect_x,r.pixel_aspect_y]
     state["output"]=r.filepath
+    own=stage_tools.ownership_provenance()
+    state["ownership_pass"]=own["pass"]
+    state["asset_revisions"]=own["asset_revisions"]
     return state
 
 def protected_changes(before, after, *, old_objects=(), new_objects=(),
