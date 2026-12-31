@@ -31,7 +31,7 @@ python -B tools/agent.py
 
 If a command is missing, use the matching download link above and reopen the terminal. If your Python command is `py -3` on Windows or `python3` elsewhere, use that spelling wherever a line starts with `python`. Check that it reports at least 3.11. Start your agent app once and sign in if needed: Grok Bot, or `codex`, `opencode` or `claude` in a terminal.
 
-Expect **Verified package** and eleven packaged skills. An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
+Expect **Verified package** and the packaged skills list (including `geometry-nodes`). An **unresolved** executable means the checker could not find that application. It may still be installed. The [field guide](FIELD_GUIDE.md) shows how to point the checker at it. Confirm FFmpeg with `ffmpeg -version` when required.
 
 ## 2 · Connect your project
 
@@ -65,6 +65,7 @@ MyProject/
     skills/
       asset-creation/
       set-creation/
+      geometry-nodes/
       stage-setup/
         SKILL.md
         agents/
@@ -87,7 +88,7 @@ git clone https://github.com/dansasser/blender-agent.git
 
 Then ask Grok Bot to read the package’s [AGENTS.md](../AGENTS.md) and load the skills from its [skills](../skills) folder. Keep the package folder together and unchanged, and keep each film in its own project folder beside it.
 
-**Install as a plugin instead.** Claude Code and Codex can install the eleven skills as a plugin from this repository, so you do not have to copy them into each project.
+**Install as a plugin instead.** Claude Code and Codex can install the bundled skills as a plugin from this repository, so you do not have to copy them into each project.
 
 Claude Code: this repository is its own plugin marketplace, defined in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the plugin described in [.claude-plugin/plugin.json](../.claude-plugin/plugin.json). Inside Claude Code, run:
 

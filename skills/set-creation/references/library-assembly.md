@@ -23,6 +23,7 @@ Keep the project separate from the `blender-agent` package folder and never defa
 |---|---|---|
 | Fixed set geometry, approved static modules, unchanging props | **Link (relative `//...`)** | Keeps one source of truth; updates cleanly when an approved asset advances |
 | Movable props, vehicles, characters, or assets needing per-take poses | **Link (`//...`) + Minimal Library Override** | Keeps geometry, shape keys, drivers, and materials authoritative on the master while permitting local transforms, poses, Actions, and rig controls |
+| Repeated, modular, or scattered props (2+ copies) inside a set master | **Link (`--source-only`) + Geometry Nodes** | Keeps one authoritative source collection with no stray visible copy at origin; instances on the GPU and exposes parametric controls via [geometry-nodes](../../geometry-nodes/SKILL.md) |
 | Linked rigs, articulated props or linked sets with movable parts | **Link + Library Override** | Preserves library updates while allowing local poses, transforms and overrides |
 
 Always check `bpy.data.libraries` paths start with `//`. In Blender, **File → External Data → Make Paths Relative** converts accidental absolute links.
@@ -46,6 +47,6 @@ Asset files often keep neutral review lights or turnaround cameras for lookdev. 
 Before calling a set ready for `stage-setup`:
 
 1. Save a new numbered version (never overwrite an approved set).
-2. Reopen that exact file in a background Blender process with [set_check.py](../scripts/set_check.py).
+2. Reopen that exact file in a background Blender process with [set_check.py](../scripts/set_check.py) (which runs both [ownership.py](../../../tools/ownership.py) and [geometry_nodes_check.py](../../geometry-nodes/scripts/geometry_nodes_check.py)).
 3. Confirm zero missing libraries, zero accidental absolute paths, expected collections and clean world bounds.
 4. Capture wide, reverse and hero sightline stills from the reopened file.

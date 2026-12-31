@@ -46,6 +46,7 @@ Build clean shells, floors, walls, ceilings, terrain, doors and windows at real-
 ### Gate 3 · Asset assembly
 Populate the location from approved versioned assets in `Assets/`:
 - **Fixed set geometry** (architecture modules, fixed cabinetry, large immovable fixtures): **Link** with relative paths (`//...`).
+- **Repeated, modular, or scattered dressing (2+ copies)** (foliage, rocks, clutter, tiles, shelving stock, seating rows, fences, lights, cables): hand off to [geometry-nodes](../geometry-nodes/SKILL.md). Link each approved prop master with [place_asset.py](../stage-setup/scripts/place_asset.py) (`--source-only`), build the distribution inside the set master with [build_geometry_nodes.py](../geometry-nodes/scripts/build_geometry_nodes.py), and keep outputs as unrealized instances.
 - **Movable or rigged assets** (doors, chairs, vehicles, hero props, characters): **Link** with relative paths (`//...`) and apply minimal **Library Overrides** via [place_asset.py](../stage-setup/scripts/place_asset.py) so transforms, poses, and rig controls remain editable while meshes, shape keys, drivers, and armature rest data stay authoritative on the master. **Never Append** production assets.
 - **Always exclude** source studio lights, turnaround cameras and review helpers stored inside asset files.
 - Never silently rebuild a missing hero asset as primitives inside the set — flag the gap and route it to [asset-creation](../asset-creation/SKILL.md).

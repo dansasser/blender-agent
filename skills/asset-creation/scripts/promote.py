@@ -118,6 +118,7 @@ sig = {
     "object_drivers": {},
     "broken_drivers": [],
     "materials": [],
+    "geometry_nodes_inputs": {},
 }
 
 if col is not None:
@@ -162,6 +163,16 @@ if col is not None:
                 "custom_properties": cprops,
                 "pose_bone_props": pose_bone_props,
             }
+        gn_mods = {}
+        for md in o.modifiers:
+            if md.type == "NODES" and md.node_group is not None:
+                gn_inputs = []
+                for item in md.node_group.interface.items_tree:
+                    if getattr(item, "item_type", "") == "SOCKET" and item.in_out == "INPUT" and item.socket_type != "NodeSocketGeometry":
+                        gn_inputs.append({"name": item.name, "identifier": item.identifier, "socket_type": item.socket_type})
+                gn_mods[md.name] = gn_inputs
+        if gn_mods:
+            sig["geometry_nodes_inputs"][o.name] = gn_mods
         if o.type != "ARMATURE":
             cprops = sorted(
                 k for k in o.keys()
@@ -247,7 +258,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
     current = asset_info.get("signature", {})
     legacy = [name for name, arm in current.get("armatures", {}).items() if "pose_bone_props" not in arm]
     legacy_objects = "object_custom_properties" not in current and bool(current.get("objects"))
-    if not legacy and not legacy_objects:
+    legacy_gn = "geometry_nodes_inputs" not in current and bool(current.get("objects"))
+    if not legacy and not legacy_objects and not legacy_gn:
         return current
     import copy
     active = reg_file.parent / asset_info["active_library_path"]
@@ -266,6 +278,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
         result["armatures"][name]["pose_bone_props"] = live_arm["pose_bone_props"]
     if legacy_objects:
         result["object_custom_properties"] = live.get("object_custom_properties", {})
+    if legacy_gn:
+        result["geometry_nodes_inputs"] = live.get("geometry_nodes_inputs", {})
     return result
 
 
@@ -423,6 +437,40 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                 "migration_required": f"Custom control properties dropped on '{obj_name}': {missing_obj_props}. Promotion blocked; migrate curves explicitly.",
             })
 
+    cur_gn = current_sig.get("geometry_nodes_inputs", {})
+    cand_gn = candidate_sig.get("geometry_nodes_inputs", {})
+    for obj_name, mods in sorted(cur_gn.items()):
+        cand_mods = cand_gn.get(obj_name, {})
+        for mod_name, expected_inputs in sorted(mods.items()):
+            observed_inputs = cand_mods.get(mod_name)
+            if observed_inputs is None:
+                issues.append({
+                    "kind": "DROPPED_GEOMETRY_NODES_MODIFIER",
+                    "object": obj_name,
+                    "modifier": mod_name,
+                    "expected": expected_inputs,
+                    "observed": None,
+                    "migration_required": f"Geometry Nodes modifier '{mod_name}' removed from '{obj_name}'.",
+                })
+                continue
+            obs_by_id = {i["identifier"]: (i["name"], i["socket_type"]) for i in observed_inputs}
+            missing_or_changed = []
+            for exp in expected_inputs:
+                obs = obs_by_id.get(exp["identifier"])
+                if obs is None:
+                    missing_or_changed.append(f"{exp['name']}[{exp['identifier']}] (missing identifier)")
+                elif obs[1] != exp["socket_type"]:
+                    missing_or_changed.append(f"{exp['name']}[{exp['identifier']}] ({exp['socket_type']} -> {obs[1]})")
+            if missing_or_changed:
+                issues.append({
+                    "kind": "DROPPED_GEOMETRY_NODES_INPUTS",
+                    "object": obj_name,
+                    "modifier": mod_name,
+                    "expected": expected_inputs,
+                    "observed": observed_inputs,
+                    "migration_required": f"Geometry Nodes exposed inputs changed or removed on '{obj_name}.{mod_name}': {missing_or_changed}.",
+                })
+
     if is_material_asset:
         missing_mats = sorted(set(current_sig.get("materials", [])) - set(candidate_sig.get("materials", [])))
         if missing_mats:
@@ -470,13 +518,13 @@ for lib in bpy.data.libraries:
         missing.append({"kind": "library", "name": lib.name, "expected": original_abs})
 
 MEDIA = [
-    (bpy.data.images, "image"),
-    (getattr(bpy.data, "movieclips", []), "movieclip"),
-    (getattr(bpy.data, "sounds", []), "sound"),
-    (getattr(bpy.data, "fonts", []), "font"),
-    (getattr(bpy.data, "cache_files", []), "cache_file"),
-    (getattr(bpy.data, "volumes", []), "volume"),
-    (getattr(bpy.data, "texts", []), "text"),
+    ("images", "image"),
+    ("movieclips", "movieclip"),
+    ("sounds", "sound"),
+    ("fonts", "font"),
+    ("cache_files", "cache_file"),
+    ("volumes", "volume"),
+    ("texts", "text"),
 ]
 
 def media_is_packed(block):
@@ -491,8 +539,8 @@ def media_is_packed(block):
     return False
 
 def external_media():
-    for blocks, kind in MEDIA:
-        for block in blocks:
+    for attr, kind in MEDIA:
+        for block in getattr(bpy.data, attr, ()):
             if getattr(block, "library", None) is not None:
                 continue
             if media_is_packed(block):

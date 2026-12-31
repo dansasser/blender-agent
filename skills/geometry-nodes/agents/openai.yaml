@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geometry Nodes"
+  short_description: "Build instanced, non-destructive Geometry Nodes setups for repeated, modular, or scattered elements"
+  default_prompt: "Use $geometry-nodes to replace repeated manual placement with instanced Geometry Nodes modifiers using linked approved masters, deterministic seeds, and clean exposed controls."

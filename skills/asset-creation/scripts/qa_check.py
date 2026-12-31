@@ -272,6 +272,8 @@ def run(objects=None, profile="render", eps=0.001, tol=0.002, no_modifiers=False
     for oi, ob in enumerate(obs):
         bm = _mesh_world(ob, not no_modifiers)
         m = {}
+        if len(bm.verts) == 0 and any(md.type == "NODES" for md in ob.modifiers):
+            m["geometry_nodes_instancer"] = True
         isl = _islands(bm)
         n_isl = max(isl) + 1 if isl else 0
         base_v = len(verts)

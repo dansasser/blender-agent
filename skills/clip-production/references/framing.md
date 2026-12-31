@@ -27,6 +27,7 @@ blender -b shot_v003.blend --python skills/clip-production/scripts/camera_frame.
 - `--create NAME` fits a new static camera that keeps the subjects inside the safe area across all sampled frames, from `--azimuth`, `--elevation` and `--lens`. Add `--activate` to make it the render camera, and `--save framed.blend` to write the result to a new file.
 - It prints one JSON object with `"pass"`, `"fill"`, `"bounds"` and the failing frames under `"failures"`. The exit status is 0 whenever the check ran, even when `"pass"` is false. Add `--require-pass` to exit with status 1 when `"pass"` is false.
 - Bounds are boxes unless `--vertices` is used, so a passing result is a geometry check, not a judgment of composition. Still watch the draft.
+- [camera_frame.py](../scripts/camera_frame.py) evaluates `depsgraph.object_instances` for Geometry Nodes host objects so instanced scatters, arrays, and curve distributions frame accurately without realizing instances.
 
 ## Words
 

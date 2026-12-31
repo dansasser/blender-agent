@@ -95,6 +95,10 @@ Do **not** rig inside the same pass as initial modeling. Once the director appro
 - Hand off body, limb, prop and movement setup to [character-articulation](../character-articulation/SKILL.md).
 - Hand off facial controls and expression sheets to [facial-rigging-and-expressions](../facial-rigging-and-expressions/SKILL.md).
 
+## Repeated & Modular Asset Assemblies (Geometry Nodes)
+
+When an asset master itself contains **2+ repeated or modular parts** (slats, rivets, shelving modules, repeated trim, parametric brackets, or scatter dressing), build those repetitions inside the asset master with [geometry-nodes](../geometry-nodes/SKILL.md) and [build_geometry_nodes.py](../geometry-nodes/scripts/build_geometry_nodes.py) instead of duplicating geometry in Python. Keep outputs as unrealized instances unless an explicit `blenderbot_realize_reason` custom property justifies realizing them, and keep exposed modifier input names stable because [promote.py](scripts/promote.py) tracks them in the compatibility signature.
+
 ## Master Promotion, Compatibility & Rollback
 
 Every approved asset master is registered and promoted with [promote.py](scripts/promote.py), which stores immutable releases under `assets/<category>/<id>/releases/<id>-v00X.blend` and atomically updates the canonical active master `assets/<category>/<id>/<id>_approved.blend` (cross-platform, no symlinks). Promotion verifies dependency closure (no embedded duplicates of other registered assets) and checks structural compatibility (collections, objects, meshes, bones, rig custom properties, shape keys, and driver validity). Incompatible structural changes stop promotion with a migration report instead of silently breaking scenes. Use `promote.py rollback` to restore any prior immutable release cleanly.

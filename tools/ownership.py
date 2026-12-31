@@ -1213,6 +1213,16 @@ def validate_open_scene(
             if obj.data is not None:
                 _audit_block_drivers(obj.data, f"{obj.name}.data", other_expected, failures, matched_asset)
 
+    _audit_geometry_nodes_modifiers(
+        scene_file=scene_file,
+        scene_role=scene_role,
+        asset_id=asset_id,
+        assets=assets,
+        mat_name_to_asset=mat_name_to_asset,
+        failures=failures,
+        warnings=warnings,
+    )
+
     passed = len(failures) == 0
     return {
         "ok": passed,
@@ -1227,6 +1237,315 @@ def validate_open_scene(
         "failures": failures,
         "warnings": warnings,
     }
+
+
+
+_GN_HELPER_CONSUMERS = {
+    "GeometryNodeProximity",
+    "GeometryNodeCameraInfo",
+    "ShaderNodeVectorMath",
+    "ShaderNodeMath",
+    "FunctionNodeCompare",
+    "ShaderNodeSeparateXYZ",
+}
+
+
+def _read_gn_mod_input(mod: Any, identifier: str) -> Any:
+    if hasattr(mod, "properties") and hasattr(mod.properties, "inputs"):
+        grp = mod.properties.inputs.get(identifier)
+        if grp is not None and "value" in grp:
+            return grp["value"]
+    return mod.get(identifier)
+
+
+def _gn_interface_input_map(ng: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    iface = getattr(ng, "interface", None)
+    if iface is None:
+        return out
+    for item in iface.items_tree:
+        if getattr(item, "item_type", "") == "SOCKET" and item.in_out == "INPUT":
+            out[item.identifier] = item
+    return out
+
+
+def _resolve_gn_datablock_input(
+    ng: Any,
+    sock: Any,
+    bound_inputs: dict[str, Any],
+) -> Any:
+    seen_socks: set[int] = set()
+    cur = sock
+    while cur is not None:
+        sid = cur.as_pointer()
+        if sid in seen_socks:
+            return None
+        seen_socks.add(sid)
+        if not (cur.is_linked and cur.links):
+            return getattr(cur, "default_value", None)
+        from_sock = cur.links[0].from_socket
+        from_node = from_sock.node
+        if from_node.bl_idname == "NodeReroute":
+            cur = from_node.inputs[0] if from_node.inputs else None
+            continue
+        if from_node.bl_idname == "NodeGroupInput":
+            ident = getattr(from_sock, "identifier", from_sock.name)
+            if ident in bound_inputs:
+                return bound_inputs[ident]
+            imap = _gn_interface_input_map(ng)
+            iface_sock = imap.get(ident)
+            return getattr(iface_sock, "default_value", None) if iface_sock is not None else None
+        return None
+    return None
+
+
+def _downstream_consumers(out_sock: Any) -> list[str]:
+    """Return bl_idnames of non-reroute downstream nodes reachable from out_sock."""
+    targets: list[str] = []
+    if not (out_sock and out_sock.is_linked and out_sock.links):
+        return targets
+    stack = [lnk.to_node for lnk in out_sock.links if lnk.to_node is not None]
+    seen: set[int] = set()
+    while stack:
+        nd = stack.pop()
+        nid = nd.as_pointer()
+        if nid in seen:
+            continue
+        seen.add(nid)
+        if nd.bl_idname == "NodeReroute":
+            if nd.outputs and nd.outputs[0].is_linked:
+                for lnk in nd.outputs[0].links:
+                    if lnk.to_node is not None:
+                        stack.append(lnk.to_node)
+        else:
+            targets.append(nd.bl_idname)
+    return targets
+
+
+def _object_info_is_helper_only(node: Any) -> bool:
+    """Return True if an Object Info node only feeds exclusion/camera distance helpers, not geometry/instances."""
+    geo_out = node.outputs.get("Geometry")
+    if geo_out and geo_out.is_linked and geo_out.links:
+        targets = _downstream_consumers(geo_out)
+        if targets and all(t == "GeometryNodeProximity" for t in targets):
+            return True
+        return False
+    other_targets: list[str] = []
+    for out_name in ("Location", "Transform", "Rotation", "Scale"):
+        other_targets.extend(_downstream_consumers(node.outputs.get(out_name)))
+    if not other_targets:
+        return True
+    return all(t in _GN_HELPER_CONSUMERS for t in other_targets)
+
+
+def inspect_geometry_nodes_modifier(obj: Any, mod: Any) -> dict[str, Any]:
+    """Cycle-safe inspection of a Geometry Nodes modifier and any nested GeometryNodeGroup trees."""
+    sources: list[dict[str, Any]] = []
+    helpers: list[dict[str, Any]] = []
+    materials: list[dict[str, Any]] = []
+    realize_nodes: list[str] = []
+
+    ng = getattr(mod, "node_group", None)
+    if ng is None:
+        return {
+            "sources": sources,
+            "helpers": helpers,
+            "materials": materials,
+            "realize_instances": False,
+            "realize_nodes": realize_nodes,
+            "realize_reason": "",
+        }
+
+    root_bound: dict[str, Any] = {}
+    for ident, item in _gn_interface_input_map(ng).items():
+        if item.socket_type in ("NodeSocketObject", "NodeSocketCollection", "NodeSocketMaterial"):
+            root_bound[ident] = _read_gn_mod_input(mod, ident)
+
+    def _walk(tree: Any, bound: dict[str, Any], prefix: str, active_stack: frozenset[int]) -> None:
+        if tree is None:
+            return
+        tid = tree.as_pointer()
+        if tid in active_stack:
+            return
+        next_stack = active_stack | {tid}
+        for node in tree.nodes:
+            if getattr(node, "mute", False):
+                continue
+            bid = node.bl_idname
+            node_path = f"{prefix}/{node.name}" if prefix else node.name
+            if bid == "GeometryNodeGroup" and getattr(node, "node_tree", None) is not None:
+                sub_tree = node.node_tree
+                sub_bound: dict[str, Any] = {}
+                for inp in node.inputs:
+                    if inp.type in ("OBJECT", "COLLECTION", "MATERIAL"):
+                        sub_ident = getattr(inp, "identifier", inp.name)
+                        sub_bound[sub_ident] = _resolve_gn_datablock_input(tree, inp, bound)
+                _walk(sub_tree, sub_bound, node_path, next_stack)
+            elif bid == "GeometryNodeCollectionInfo":
+                col = _resolve_gn_datablock_input(tree, node.inputs.get("Collection"), bound)
+                if col is not None:
+                    clib, cmode = _origin_library(col)
+                    sources.append({
+                        "node": node_path,
+                        "kind": "COLLECTION",
+                        "name": col.name,
+                        "mode": cmode,
+                        "library": clib.filepath if clib else None,
+                    })
+            elif bid == "GeometryNodeObjectInfo":
+                ref_obj = _resolve_gn_datablock_input(tree, node.inputs.get("Object"), bound)
+                if ref_obj is not None:
+                    rlib, rmode = _origin_library(ref_obj)
+                    rec = {
+                        "node": node_path,
+                        "kind": "OBJECT",
+                        "name": ref_obj.name,
+                        "mode": rmode,
+                        "library": rlib.filepath if rlib else None,
+                    }
+                    if _object_info_is_helper_only(node):
+                        helpers.append(rec)
+                    else:
+                        sources.append(rec)
+            elif bid == "GeometryNodeSetMaterial":
+                mat = _resolve_gn_datablock_input(tree, node.inputs.get("Material"), bound)
+                if mat is not None:
+                    mlib, mmode = _origin_library(mat)
+                    materials.append({
+                        "node": node_path,
+                        "name": mat.name,
+                        "mode": mmode,
+                        "library": mlib.filepath if mlib else None,
+                    })
+            elif bid == "GeometryNodeRealizeInstances":
+                realize_nodes.append(node_path)
+
+    _walk(ng, root_bound, ng.name, frozenset())
+
+    reason = ""
+    for holder in (obj, ng):
+        if holder is not None and "blenderbot_realize_reason" in holder.keys():
+            val = str(holder["blenderbot_realize_reason"]).strip()
+            if val:
+                reason = val
+                break
+
+    return {
+        "sources": sources,
+        "helpers": helpers,
+        "materials": materials,
+        "realize_instances": len(realize_nodes) > 0,
+        "realize_nodes": realize_nodes,
+        "realize_reason": reason,
+    }
+
+
+def _audit_geometry_nodes_modifiers(
+    *,
+    scene_file: Path | None,
+    scene_role: str,
+    asset_id: str | None,
+    assets: dict[str, Any],
+    mat_name_to_asset: dict[str, tuple[str, dict[str, Any]]],
+    failures: list[dict[str, Any]],
+    warnings: list[str],
+) -> None:
+    import bpy
+
+    col_name_to_asset = {
+        info.get("collection_name", ""): (aid, info)
+        for aid, info in assets.items()
+        if info.get("category") != "materials" and info.get("collection_name")
+    }
+    for obj in sorted(bpy.data.objects, key=lambda o: o.name):
+        for mod in obj.modifiers:
+            if mod.type != "NODES" or mod.node_group is None:
+                continue
+            info = inspect_geometry_nodes_modifier(obj, mod)
+            for src in info["sources"]:
+                if src["mode"] == "local":
+                    base = strip_blender_suffix(src["name"])
+                    reg_match = col_name_to_asset.get(base)
+                    should_fail = (
+                        scene_role in ("set", "stage")
+                        or (reg_match is not None and reg_match[0] != asset_id)
+                    )
+                    if should_fail:
+                        expected = (
+                            reg_match[1].get("active_library_path", "linked approved master")
+                            if reg_match
+                            else "linked approved asset master via place_asset.py --source-only"
+                        )
+                        _add_failure(
+                            failures,
+                            failing_object=f"{obj.name}.{mod.name} ({src['node']})",
+                            datablock_type=src["kind"],
+                            expected_source=expected,
+                            observed_source=f"local {src['kind']} '{src['name']}' in {scene_file.name if scene_file else '<unsaved>'}",
+                            rule_violated="LOCAL_GEOMETRY_NODES_SOURCE",
+                            repair_required=(
+                                f"Link the approved master with place_asset.py --source-only and wire it into "
+                                f"'{obj.name}.{mod.name}' instead of local {src['kind']} '{src['name']}'."
+                            ),
+                        )
+            for mat in info["materials"]:
+                if mat["mode"] == "local":
+                    base = strip_blender_suffix(mat["name"])
+                    m_matches = [
+                        (aid, inf)
+                        for aid, inf in (mat_name_to_asset.get(base) or [])
+                        if inf.get("category") == "materials"
+                    ]
+                    if m_matches and not any(aid == asset_id for aid, _ in m_matches):
+                        owner_id, owner_info = m_matches[0]
+                        expected_src = ", ".join(
+                            sorted({inf.get("active_library_path", "linked material master") for _, inf in m_matches})
+                        )
+                        _add_failure(
+                            failures,
+                            failing_object=f"{obj.name}.{mod.name} ({mat['node']})",
+                            datablock_type="MATERIAL",
+                            expected_source=expected_src or owner_info.get("active_library_path", "linked material master"),
+                            observed_source=f"local Material '{mat['name']}'",
+                            rule_violated="LOCAL_GEOMETRY_NODES_MATERIAL",
+                            repair_required=(
+                                f"Link material master '{owner_id}' via place_asset.py and assign it to "
+                                f"Set Material node '{mat['node']}'."
+                            ),
+                        )
+            if info["realize_instances"]:
+                if not info["realize_reason"]:
+                    _add_failure(
+                        failures,
+                        failing_object=f"{obj.name}.{mod.name} ({', '.join(info['realize_nodes'])})",
+                        datablock_type="GEOMETRY_NODES",
+                        expected_source="Unrealized instances (or explicit blenderbot_realize_reason justification)",
+                        observed_source="Undocumented Realize Instances node",
+                        rule_violated="UNDOCUMENTED_REALIZE_INSTANCES",
+                        repair_required=(
+                            f"Remove Realize Instances from '{obj.name}.{mod.name}' to preserve GPU instancing, "
+                            "or document why realization is required in custom property 'blenderbot_realize_reason'."
+                        ),
+                    )
+                else:
+                    warnings.append(
+                        f"Geometry Nodes '{obj.name}.{mod.name}' uses documented Realize Instances: {info['realize_reason']}"
+                    )
+
+    if scene_role in ("set", "stage"):
+        manual_counts: dict[tuple[str, str], int] = {}
+        for obj in bpy.data.objects:
+            if obj.type == "EMPTY" and obj.instance_type == "COLLECTION" and obj.instance_collection is not None:
+                col = obj.instance_collection
+                if col.library is not None:
+                    key = (col.name, col.library.filepath)
+                    manual_counts[key] = manual_counts.get(key, 0) + 1
+        for (col_name, lib_fp), cnt in sorted(manual_counts.items()):
+            if cnt >= 2:
+                warnings.append(
+                    f"Suspected manual duplicate placement: {cnt} linked collection instances of '{col_name}' ({lib_fp}). "
+                    "Prefer a Geometry Nodes modifier unless each copy is an individually animated hero."
+                )
 
 
 def assert_ownership_or_raise(
