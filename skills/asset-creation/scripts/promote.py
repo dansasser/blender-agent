@@ -258,7 +258,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
     current = asset_info.get("signature", {})
     legacy = [name for name, arm in current.get("armatures", {}).items() if "pose_bone_props" not in arm]
     legacy_objects = "object_custom_properties" not in current and bool(current.get("objects"))
-    if not legacy and not legacy_objects:
+    legacy_gn = "geometry_nodes_inputs" not in current and bool(current.get("objects"))
+    if not legacy and not legacy_objects and not legacy_gn:
         return current
     import copy
     active = reg_file.parent / asset_info["active_library_path"]
@@ -277,6 +278,8 @@ def _current_signature(blender_exe: str, reg_file: Path, asset_info: dict[str, A
         result["armatures"][name]["pose_bone_props"] = live_arm["pose_bone_props"]
     if legacy_objects:
         result["object_custom_properties"] = live.get("object_custom_properties", {})
+    if legacy_gn:
+        result["geometry_nodes_inputs"] = live.get("geometry_nodes_inputs", {})
     return result
 
 
