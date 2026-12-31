@@ -1491,7 +1491,11 @@ def _audit_geometry_nodes_modifiers(
             for mat in info["materials"]:
                 if mat["mode"] == "local":
                     base = strip_blender_suffix(mat["name"])
-                    m_matches = mat_name_to_asset.get(base) or []
+                    m_matches = [
+                        (aid, inf)
+                        for aid, inf in (mat_name_to_asset.get(base) or [])
+                        if inf.get("category") == "materials"
+                    ]
                     if m_matches and not any(aid == asset_id for aid, _ in m_matches):
                         owner_id, owner_info = m_matches[0]
                         expected_src = ", ".join(

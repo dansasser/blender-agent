@@ -148,7 +148,7 @@
     "tests/geometry_nodes_fixtures/run_proof.py": "f35b016a15c4711e488bb3966b828879582acddd2b51a37f03fd6fec19eb61e9",
     "tests/ownership_fixtures/run_proof.py": "c9dc8af59b07bd119dc7d742ac8dd6cda58d8481c3d308b42813c7378222ecef",
     "tools/agent.py": "b2adaa1852d68e51257f1eb14b7bb7c25d04478488f9d5d8b47f88096565b300",
-    "tools/ownership.py": "840392646c36a52548b4137a1f1433ee7c8ad5f666e98c356674048a01021895",
+    "tools/ownership.py": "bb16665b09f92370cb58704aeabd5137f3bdf878d7bdcc15ffcc6aabbd9ee2aa",
     "workspace/ROLE.md": "d082ecf04d496628d2dcd27ef32e2edeb11a9e02dfe4047220182da9f759101a",
     "workspace/SECURITY.md": "b41f1bf2e0b0873bd160e2b257b86e7c4f903a183ac15b5910d00252797cab4b",
     "workspace/SOUL.md": "58e2fb99c6527b0ea941820e22c09f14eff4a0ccbd9d56c62c55f7b86348f7d5",
