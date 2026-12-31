@@ -118,6 +118,7 @@ sig = {
     "object_drivers": {},
     "broken_drivers": [],
     "materials": [],
+    "geometry_nodes_inputs": {},
 }
 
 if col is not None:
@@ -162,6 +163,16 @@ if col is not None:
                 "custom_properties": cprops,
                 "pose_bone_props": pose_bone_props,
             }
+        gn_mods = {}
+        for md in o.modifiers:
+            if md.type == "NODES" and md.node_group is not None:
+                gn_inputs = []
+                for item in md.node_group.interface.items_tree:
+                    if getattr(item, "item_type", "") == "SOCKET" and item.in_out == "INPUT" and item.socket_type != "NodeSocketGeometry":
+                        gn_inputs.append({"name": item.name, "identifier": item.identifier, "socket_type": item.socket_type})
+                gn_mods[md.name] = gn_inputs
+        if gn_mods:
+            sig["geometry_nodes_inputs"][o.name] = gn_mods
         if o.type != "ARMATURE":
             cprops = sorted(
                 k for k in o.keys()
@@ -423,6 +434,38 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                 "migration_required": f"Custom control properties dropped on '{obj_name}': {missing_obj_props}. Promotion blocked; migrate curves explicitly.",
             })
 
+    cur_gn = current_sig.get("geometry_nodes_inputs", {})
+    cand_gn = candidate_sig.get("geometry_nodes_inputs", {})
+    for obj_name, mods in sorted(cur_gn.items()):
+        cand_mods = cand_gn.get(obj_name, {})
+        for mod_name, expected_inputs in sorted(mods.items()):
+            observed_inputs = cand_mods.get(mod_name)
+            if observed_inputs is None:
+                issues.append({
+                    "kind": "DROPPED_GEOMETRY_NODES_MODIFIER",
+                    "object": obj_name,
+                    "modifier": mod_name,
+                    "expected": expected_inputs,
+                    "observed": None,
+                    "migration_required": f"Geometry Nodes modifier '{mod_name}' removed from '{obj_name}'.",
+                })
+                continue
+            obs_by_name = {i["name"]: i["socket_type"] for i in observed_inputs}
+            missing_or_changed = []
+            for exp in expected_inputs:
+                obs_type = obs_by_name.get(exp["name"])
+                if obs_type != exp["socket_type"]:
+                    missing_or_changed.append(f"{exp['name']} ({exp['socket_type']} -> {obs_type or 'missing'})")
+            if missing_or_changed:
+                issues.append({
+                    "kind": "DROPPED_GEOMETRY_NODES_INPUTS",
+                    "object": obj_name,
+                    "modifier": mod_name,
+                    "expected": expected_inputs,
+                    "observed": observed_inputs,
+                    "migration_required": f"Geometry Nodes exposed inputs changed or removed on '{obj_name}.{mod_name}': {missing_or_changed}.",
+                })
+
     if is_material_asset:
         missing_mats = sorted(set(current_sig.get("materials", [])) - set(candidate_sig.get("materials", [])))
         if missing_mats:
@@ -470,13 +513,13 @@ for lib in bpy.data.libraries:
         missing.append({"kind": "library", "name": lib.name, "expected": original_abs})
 
 MEDIA = [
-    (bpy.data.images, "image"),
-    (getattr(bpy.data, "movieclips", []), "movieclip"),
-    (getattr(bpy.data, "sounds", []), "sound"),
-    (getattr(bpy.data, "fonts", []), "font"),
-    (getattr(bpy.data, "cache_files", []), "cache_file"),
-    (getattr(bpy.data, "volumes", []), "volume"),
-    (getattr(bpy.data, "texts", []), "text"),
+    ("images", "image"),
+    ("movieclips", "movieclip"),
+    ("sounds", "sound"),
+    ("fonts", "font"),
+    ("cache_files", "cache_file"),
+    ("volumes", "volume"),
+    ("texts", "text"),
 ]
 
 def media_is_packed(block):
@@ -491,8 +534,8 @@ def media_is_packed(block):
     return False
 
 def external_media():
-    for blocks, kind in MEDIA:
-        for block in blocks:
+    for attr, kind in MEDIA:
+        for block in getattr(bpy.data, attr, ()):
             if getattr(block, "library", None) is not None:
                 continue
             if media_is_packed(block):

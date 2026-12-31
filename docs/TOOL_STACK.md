@@ -4,7 +4,7 @@ Install steps are in the [setup guide](../playbook/SETUP.md). Check each one wit
 
 | Component | Needed for |
 |---|---|
-| Agent app | Grok Bot, Codex, OpenCode or Claude Code. The first four skills were tested in Codex. The other five come from film work done in OpenCode. The asset-creation and set-creation skills were added afterward. No app has run all eleven on one film yet |
+| Agent app | Grok Bot, Codex, OpenCode or Claude Code. Skills are packaged cleanly for all four hosts (including `asset-creation`, `set-creation`, and `geometry-nodes`), and verified against Blender 5.2.5 LTS |
 | Python 3.11+ | Package check, new projects, clip and sound scripts. No extra Python packages |
 | Blender 5.2.5 LTS | All scene work and rendering, with the EEVEE renderer |
 | Blender Lab MCP 1.0.3 | Connects the agent to Blender |

@@ -143,8 +143,30 @@ SUBJECTS = {"MESH", "CURVE", "SURFACE", "FONT", "CURVES", "VOLUME", "POINTCLOUD"
 def _points(objects, depsgraph, vertices=False):
     """Return coordinates detached from evaluated datablocks before the next frame_set."""
     points = []
+    target_originals = {ob.original for ob in objects}
+    gn_instances_by_orig = {}
+    for inst in depsgraph.object_instances:
+        if inst.is_instance and inst.parent is not None and inst.parent.original in target_originals:
+            gn_instances_by_orig.setdefault(inst.parent.original, []).append(inst)
     for ob in objects:
         evaluated = ob.evaluated_get(depsgraph)
+        gn_insts = gn_instances_by_orig.get(ob.original, [])
+        if gn_insts:
+            for inst in gn_insts:
+                iob = inst.object
+                if vertices and iob.type == "MESH" and iob.data.vertices:
+                    ilocal = np.empty((len(iob.data.vertices), 3), dtype=np.float32)
+                    iob.data.vertices.foreach_get("co", ilocal.ravel())
+                else:
+                    ilocal = np.array(iob.bound_box, dtype=float)
+                    if ilocal.shape != (8, 3) or np.all(ilocal == -1):
+                        continue
+                imat = np.array(inst.matrix_world, dtype=float)
+                iworld = ilocal @ imat[:3, :3].T + imat[:3, 3]
+                if np.isfinite(iworld).all():
+                    points.append(iworld)
+            if evaluated.type != "MESH" or not evaluated.data.vertices:
+                continue
         if vertices:
             if evaluated.type != "MESH" or not evaluated.data.vertices:
                 raise ValueError(f"{ob.name}: --vertices needs evaluated mesh vertices")

@@ -45,6 +45,7 @@ Compare the live object names with the **Outliner**, the list in the upper right
 |---|---|
 | `asset-creation` | Build reusable assets in two lanes (Quick Blockout or Professional Asset Build) with gray-form approval gates |
 | `set-creation` | Build and assemble reusable locations with relative-path library links before staging |
+| `geometry-nodes` | Build non-destructive, instanced Geometry Nodes setups for repeated, modular, or scattered elements (2+ copies) |
 | `stage-setup` | Place assets, record starting positions, change a set and verify the reset |
 | `facial-rigging-and-expressions` | Fit controls and compare still expressions on a compatible character |
 | `editable-motion-paths` | Revise existing motion on a copy using the matching Blender extension |
@@ -107,7 +108,7 @@ In the kitchen the agent reviewed a wide view of the cabinets, refrigerator, wor
 
 *Fig. 04* · **Walk around one kitchen** · Use the refrigerator, table and door as landmarks. The view across the table puts the caller in context.
 
-**Building vs. staging a location.** Use [set-creation](../skills/set-creation/SKILL.md) to build and assemble the location itself (layout blockout, architecture, relative-path links from `Assets/`, excluding source studio lights and cameras, set dressing and sightlines). Once the set is approved and saved, hand it off to [stage-setup](../skills/stage-setup/SKILL.md) for story-time-zero marks, physical contact checks, inspection cameras and reset proofs.
+**Building vs. staging a location.** Use [set-creation](../skills/set-creation/SKILL.md) to build and assemble the location itself (layout blockout, architecture, relative-path links from `Assets/`, excluding source studio lights and cameras, set dressing and sightlines). Whenever an asset or set master needs **2+ repeated, modular, or scattered copies** (foliage, rocks, clutter, tiles, shelving stock, seating rows, fences, streetlights, cables), use [geometry-nodes](../skills/geometry-nodes/SKILL.md): link each approved prop collection via `place_asset.py --source-only`, build the modifier with `build_geometry_nodes.py` as unrealized instances, and verify with `geometry_nodes_check.py`. Keep unique hero props and individually rigged/animated characters as direct linked overrides. Once the set is approved and saved, hand it off to [stage-setup](../skills/stage-setup/SKILL.md) for story-time-zero marks, physical contact checks, inspection cameras and reset proofs.
 
 **Blender tip** · Changing cameras does not change the output dimensions. Check the shape of the frame in Output Properties on a copy. A cropped view can hide a vehicle that is parked correctly. Verify its position before asking the agent to move it.
 

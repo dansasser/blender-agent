@@ -56,6 +56,7 @@ if str(TOOLS_DIR) not in sys.path:
 import ownership  # noqa: E402
 
 _MATERIAL_SCENE_KEY = "blenderbot_linked_materials"
+_SOURCE_COLLECTION_SCENE_KEY = "blenderbot_gn_sources"
 
 
 def parse_args() -> argparse.Namespace:
@@ -64,6 +65,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--registry", help="Path to production-registry.json (auto-discovered if omitted)")
     parser.add_argument("--asset", required=True, help="Registered asset_id in production-registry.json")
     parser.add_argument("--override", action="store_true", help="Create minimal Library Overrides for animation/posing")
+    parser.add_argument("--source-only", action="store_true", help="Link collection into the file for Geometry Nodes without spawning a visible scene copy")
     parser.add_argument("--instance-name", help="Optional name for a linked collection instance empty (non-override)")
     parser.add_argument("--location", nargs=3, type=float, metavar=("X", "Y", "Z"), help="Optional placement location")
     parser.add_argument("--rotation", nargs=3, type=float, metavar=("RX", "RY", "RZ"), help="Optional Euler XYZ rotation in degrees")
@@ -114,6 +116,7 @@ def place_asset(
     asset_id: str,
     registry_path: str | Path | None = None,
     override: bool = False,
+    source_only: bool = False,
     instance_name: str | None = None,
     location: tuple[float, float, float] | None = None,
     rotation_deg: tuple[float, float, float] | None = None,
@@ -151,6 +154,7 @@ def place_asset(
             registry_path=registry_path,
             asset_id=asset_id,
             override=override,
+            source_only=source_only,
             instance_name=instance_name,
             location=location,
             rotation_deg=rotation_deg,
@@ -170,6 +174,7 @@ def _place_asset_body(
     registry_path,
     asset_id,
     override,
+    source_only,
     instance_name,
     location,
     rotation_deg,
@@ -208,8 +213,8 @@ def _place_asset_body(
 
     is_material = asset_info.get("category") == "materials"
     if is_material:
-        if override or instance_name or location is not None or rotation_deg is not None:
-            raise ValueError("--override, --instance-name, --location, and --rotation do not apply to material masters.")
+        if override or source_only or instance_name or location is not None or rotation_deg is not None:
+            raise ValueError("--override, --source-only, --instance-name, --location, and --rotation do not apply to material masters.")
         target = None
         if target_object is not None:
             target = bpy.context.scene.objects.get(target_object) if bpy.context.scene else None
@@ -255,6 +260,8 @@ def _place_asset_body(
     else:
         if target_object is not None or material_slot is not None:
             raise ValueError("--target-object and --material-slot apply only to material masters.")
+        if source_only and (override or instance_name or location is not None or rotation_deg is not None):
+            raise ValueError("--source-only cannot be combined with --override, --instance-name, --location, or --rotation.")
         with bpy.data.libraries.load(rel_lib, link=True, relative=True) as (data_from, data_to):
             if col_name not in data_from.collections:
                 raise ValueError(f"Collection '{col_name}' not found in {active_rel}; found {list(data_from.collections)}")
@@ -263,7 +270,15 @@ def _place_asset_body(
         linked_col = data_to.collections[0]
         placed_names = []
 
-        if override:
+        if source_only:
+            scene = bpy.context.scene
+            retained = scene.get(_SOURCE_COLLECTION_SCENE_KEY)
+            if retained is None:
+                scene[_SOURCE_COLLECTION_SCENE_KEY] = {}
+                retained = scene[_SOURCE_COLLECTION_SCENE_KEY]
+            retained[asset_id] = linked_col
+            placed_names.append(linked_col.name)
+        elif override:
             # Link temporarily to scene root if needed, then build minimal Library Override hierarchy
             if not _has_collection(bpy.context.scene.collection.children, linked_col):
                 bpy.context.scene.collection.children.link(linked_col)
@@ -377,6 +392,7 @@ def _place_asset_body(
         **({"material": col_name} if is_material else {"collection": col_name}),
         "library_path": rel_lib,
         "override": override,
+        "source_only": source_only,
         "placed": placed_names,
         "reload_verified": reload_ok,
         "ownership_pass": report["pass"],
@@ -389,6 +405,7 @@ def main() -> int:
         asset_id=args.asset,
         registry_path=args.registry,
         override=args.override,
+        source_only=args.source_only,
         instance_name=args.instance_name,
         location=tuple(args.location) if args.location else None,
         rotation_deg=tuple(args.rotation) if args.rotation else None,

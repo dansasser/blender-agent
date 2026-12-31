@@ -77,3 +77,6 @@ A **found** result confirms the checker located a program. Test the [two Blender
 - Place an approved asset: `blender -b stage.blend --python skills/stage-setup/scripts/place_asset.py -- --registry production-registry.json --asset <id> --override --verify-reload`
 - Validate a stage: `blender -b stage.blend --python tools/ownership.py -- --registry production-registry.json --require-pass`
 - Promote / roll back a master: `python -B skills/asset-creation/scripts/promote.py promote|rollback --registry production-registry.json --asset-id <id> --revision v002 --verify-dependents`
+- Link a Geometry Nodes source without a stray scene copy: `blender -b set_master.blend --python skills/stage-setup/scripts/place_asset.py -- --registry production-registry.json --asset <id> --scene-role set --source-only`
+- Build an instanced Geometry Nodes modifier (`surface-scatter`, `grid-array`, `curve-distribute`): `blender -b set_master.blend --python skills/geometry-nodes/scripts/build_geometry_nodes.py -- --mode surface-scatter --host-object GroundPlane --source-collection <Collection> --seed 42 --save`
+- Audit Geometry Nodes provenance & instances: `blender -b set_master.blend --python skills/geometry-nodes/scripts/geometry_nodes_check.py -- --registry production-registry.json --scene-role set`

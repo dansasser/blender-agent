@@ -7,6 +7,7 @@
 | Look at the open scene or a saved copy | Blender through the Blender Lab MCP server |
 | Create or rebuild assets in two lanes with gray-form gates | `asset-creation` |
 | Build and assemble reusable sets and environments | `set-creation` |
+| Instanced repeated, modular, or scattered elements (2+ copies) | `geometry-nodes` |
 | Assemble and reset the stage | `stage-setup` |
 | Faces and expressions | `facial-rigging-and-expressions` |
 | Bodies, hands, feet and props | `character-articulation` |
@@ -36,4 +37,6 @@ Versions and requirements are in the [technology stack](../docs/TOOL_STACK.md). 
 - [tools/ownership.py](../tools/ownership.py): canonical validator for `bpy.data.libraries`, transitive nested links, collections, `obj.data`, shape keys, drivers, materials, SHA-256 registry matching, and duplicate detection.
 - [skills/stage-setup/scripts/place_asset.py](../skills/stage-setup/scripts/place_asset.py): links approved masters with relative `//` paths and minimal Library Overrides (`--override`, `--verify-reload`).
 - [skills/asset-creation/scripts/promote.py](../skills/asset-creation/scripts/promote.py): registers, compatibility-checks, atomically promotes, flags stale renders, and rolls back immutable asset releases.
+- [skills/geometry-nodes/scripts/build_geometry_nodes.py](../skills/geometry-nodes/scripts/build_geometry_nodes.py): Blender 5.2+ instanced Geometry Nodes builders (`surface-scatter`, `grid-array`, `curve-distribute`) with deterministic seeds, exclusion zones, and optional camera culling.
+- [skills/geometry-nodes/scripts/geometry_nodes_check.py](../skills/geometry-nodes/scripts/geometry_nodes_check.py): compact Geometry Nodes audit for exposed inputs, source provenance, instance counts, realized geometry, and suspected manual duplicates.
 - [templates/project/production-registry.json](../templates/project/production-registry.json): starter registry copied into every new production by `tools/agent.py --init`.

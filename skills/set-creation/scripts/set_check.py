@@ -52,6 +52,10 @@ _TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 import ownership  # noqa: E402
+GN_SCRIPTS_DIR = _TOOLS_DIR.parent / "skills" / "geometry-nodes" / "scripts"
+if GN_SCRIPTS_DIR.is_dir() and str(GN_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(GN_SCRIPTS_DIR))
+import geometry_nodes_check  # noqa: E402
 
 ASSET_NAME_HINTS = ("asset", "prop", "char", "character", "hero", "mascot", "studio", "lookdev")
 RENDERABLE_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "CURVES"}
@@ -243,10 +247,13 @@ def main():
     collections, stray_lights, stray_cameras = audit_collections_and_strays()
     bounds = scene_bounds()
     own = ownership.validate_open_scene(registry_path=args.registry, scene_role=args.scene_role)
+    gn = geometry_nodes_check.audit_geometry_nodes(registry_path=args.registry, scene_role=args.scene_role)
 
     warnings = []
     if not own["pass"]:
         warnings.append(str(own["failure_count"]) + " asset ownership violation(s) detected (see ownership.failures).")
+    if not gn["ok"]:
+        warnings.append(str(gn["failure_count"]) + " Geometry Nodes violation(s) detected (see geometry_nodes.failures).")
     if missing:
         warnings.append(f"{len(missing)} missing linked library file(s): {', '.join(missing)}")
     if absolute:
@@ -268,8 +275,9 @@ def main():
         "stray_cameras": stray_cameras,
         "scene_bounds": bounds,
         "ownership": own,
+        "geometry_nodes": gn,
         "warnings": warnings,
-        "ok": len(warnings) == 0 and own["pass"],
+        "ok": len(warnings) == 0 and own["pass"] and gn["ok"],
     }
 
     if args.report:

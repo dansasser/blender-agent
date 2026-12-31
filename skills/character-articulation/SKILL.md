@@ -45,4 +45,7 @@ Read [acting without words](references/acting.md) for reactions, comic timing, l
 
 ## Minimal Library Override Boundary
 
+Individually rigged and animated characters are an explicit exception to the [geometry-nodes](../geometry-nodes/SKILL.md) instancing rule: keep hero/animated characters as direct linked Library Overrides (`--override`) so bones, shape keys, and motion paths remain individually animatable (use Geometry Nodes only for background crowd/filler copies that do not require individual rig animation).
+
+
 Animate characters through linked minimal Library Overrides (`pose.bones`, root transforms, rig custom properties, local `Action`/`action_slot`, and attachment constraints). Never localize body/head meshes, shape keys, drivers, or armature rest data in a stage scene; edit those only on the approved character master and promote via [promote.py](../asset-creation/scripts/promote.py).

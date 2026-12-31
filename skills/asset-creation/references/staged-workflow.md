@@ -23,7 +23,7 @@ Render all four standard angles at every form gate:
 3. **Front 3/4:** ~35° yaw and ~12° elevation off front. Checks volume transitions and how the hero angle reads.
 4. **Back (`+Y`):** rear silhouette. Checks unfinished geometry, hair/clothing back flow, seams and symmetry.
 
-Frame each view from the evaluated world bounding box of the asset collection with ~12–15% margin so nothing crops.
+Frame each view from the evaluated world bounding box of the asset collection (including any Geometry Nodes instances via `depsgraph.object_instances`) with ~12–15% margin so nothing crops. When an asset contains 2+ repeated or modular components, author them as instanced Geometry Nodes inside the asset master per [geometry-nodes](../../geometry-nodes/SKILL.md).
 
 ## Gate 2 visual self-critique
 

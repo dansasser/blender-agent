@@ -30,7 +30,7 @@ assert differences(old["objects"][name], actual["objects"][name]) == ["/optics/1
 assert abs(actual["objects"][name]["optics"][1] - requested_mm) < .00005
 ```
 
-A changed object exception also removes instances rooted at that object. Inspect those instances separately. Only exempt a library path if its presence changes. Inspect incoming dependencies for unintended links, unused handles and missing live data. The snapshot covers selected transforms, geometry counts and bounds, instances, materials, optics, light settings and scalar rig controls. It cannot certify detailed deformations, contact, appearance or motion. Use separate checks for each. Float tolerance defaults to 0.00005 per component. Keep indices, strings and booleans exact. Use physical tolerances appropriate to the set.
+A changed object exception also removes instances rooted at that object (including Geometry Nodes instanced children rooted at a linked set master). Inspect those instances separately, and revise repeated dressing by updating the set master's Geometry Nodes parameters and promoting via `promote.py` rather than hand-duplicating objects in the stage. Only exempt a library path if its presence changes. Inspect incoming dependencies for unintended links, unused handles and missing live data. The snapshot covers selected transforms, geometry counts and bounds, instances, materials, optics, light settings and scalar rig controls. It cannot certify detailed deformations, contact, appearance or motion. Use separate checks for each. Float tolerance defaults to 0.00005 per component. Keep indices, strings and booleans exact. Use physical tolerances appropriate to the set.
 
 ## Replace a prop, actor or room
 

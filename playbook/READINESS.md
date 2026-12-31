@@ -42,6 +42,6 @@ Mark any missing requirement **OPEN**. Resolve it before the affected action. If
 
 Test each needed skill on a disposable copy. Ask Stage Setup to compare opening marks after reopening. Ask QA to detect a known slide and report its frame. For face work, confirm a compatible rig can return to neutral. For motion editing, verify the extension version, edit one test pose and check both neighbors and reset. For bodies, have it place one hand and run the floor check. For clips, have it join two short drafts and check the result. Record which tests passed in that project.
 
-## Ownership Gate Readiness
+## Ownership & Geometry Nodes Readiness
 
-Before rendering or delivering footage, confirm `production-registry.json` is present, all linked libraries resolve via relative `//` paths to registered `<id>_approved.blend` masters, and [ownership.py](../tools/ownership.py) exits `0` across every active stage scene.
+Before rendering or delivering footage, confirm `production-registry.json` is present, all linked libraries resolve via relative `//` paths to registered `<id>_approved.blend` masters, repeated/modular set dressing uses instanced Geometry Nodes (no local-copy node sources or undocumented `Realize Instances`), and both [ownership.py](../tools/ownership.py) and [geometry_nodes_check.py](../skills/geometry-nodes/scripts/geometry_nodes_check.py) exit `0` across active set and stage scenes.
