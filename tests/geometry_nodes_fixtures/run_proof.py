@@ -94,6 +94,12 @@ ob.name = "SynthCrate_Mesh"
 for c in list(ob.users_collection):
     c.objects.unlink(ob)
 col.objects.link(ob)
+bpy.ops.mesh.primitive_cube_add(size=0.15, location=(0, 0, 0.48))
+lid = bpy.context.active_object
+lid.name = "SynthCrate_Lid"
+for c in list(lid.users_collection):
+    c.objects.unlink(lid)
+col.objects.link(lid)
 bpy.ops.wm.save_as_mainfile(filepath=r"{prop_src}")
 """,
         )
@@ -215,7 +221,8 @@ print(json.dumps(out))
             "--seed", "7",
             "--save",
         ]).stdout)
-        assert r_grid["ok"] and r_grid["instance_count"] == 6, r_grid
+        # 2-part assembled collection (Crate + Lid) instanced at 6 grid points -> 12 object instances
+        assert r_grid["ok"] and r_grid["instance_count"] == 12, r_grid
 
         r_curve = _extract_json(_run([
             blender, "--background", "--factory-startup", "--python-exit-code", "1",
@@ -227,7 +234,8 @@ print(json.dumps(out))
             "--seed", "11",
             "--save",
         ]).stdout)
-        assert r_curve["ok"] and r_curve["instance_count"] == 5, r_curve
+        # 2-part assembled collection instanced at 5 curve points -> 10 object instances
+        assert r_curve["ok"] and r_curve["instance_count"] == 10, r_curve
 
         # 5. Run geometry_nodes_check.py and set_check.py -> both MUST pass with 0 failures!
         gn_chk = _extract_json(_run([
@@ -344,6 +352,32 @@ bpy.ops.wm.save_as_mainfile(filepath=r"{broken_set}")
         compat_json = _extract_json(compat_proc.stdout)
         assert not compat_json["compatibility"]["compatible"]
         assert any(i["kind"] == "DROPPED_GEOMETRY_NODES_INPUTS" for i in compat_json["compatibility"]["issues"]), compat_json
+
+        # Also verify recreating a socket with same name & type but new identifier is caught
+        recreated_set = proj / "sets" / "gn_courtyard_recreated_input.blend"
+        _run_blender_py(
+            blender,
+            broken_set,
+            f"""
+import bpy
+host = bpy.data.objects["TileHost"]
+ng = host.modifiers["GN_grid_array"].node_group
+ng.interface.new_socket("Spacing X", in_out="INPUT", socket_type="NodeSocketFloat")
+bpy.ops.wm.save_as_mainfile(filepath=r"{recreated_set}")
+""",
+        )
+        rec_proc = _run([
+            sys.executable, "-B", str(PROMOTE),
+            "check-compat",
+            "--registry", str(reg_path),
+            "--asset-id", "gn_courtyard",
+            "--source", str(recreated_set),
+            "--blender", blender,
+        ], expect_ok=False)
+        assert rec_proc.returncode != 0
+        rec_json = _extract_json(rec_proc.stdout)
+        assert not rec_json["compatibility"]["compatible"]
+        assert any(i["kind"] == "DROPPED_GEOMETRY_NODES_INPUTS" for i in rec_json["compatibility"]["issues"]), rec_json
 
         return {
             "status": "ALL_GEOMETRY_NODES_PROOFS_PASSED",

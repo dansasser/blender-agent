@@ -450,12 +450,14 @@ def compare_signatures(current_sig: dict[str, Any], candidate_sig: dict[str, Any
                     "migration_required": f"Geometry Nodes modifier '{mod_name}' removed from '{obj_name}'.",
                 })
                 continue
-            obs_by_name = {i["name"]: i["socket_type"] for i in observed_inputs}
+            obs_by_id = {i["identifier"]: (i["name"], i["socket_type"]) for i in observed_inputs}
             missing_or_changed = []
             for exp in expected_inputs:
-                obs_type = obs_by_name.get(exp["name"])
-                if obs_type != exp["socket_type"]:
-                    missing_or_changed.append(f"{exp['name']} ({exp['socket_type']} -> {obs_type or 'missing'})")
+                obs = obs_by_id.get(exp["identifier"])
+                if obs is None:
+                    missing_or_changed.append(f"{exp['name']}[{exp['identifier']}] (missing identifier)")
+                elif obs[1] != exp["socket_type"]:
+                    missing_or_changed.append(f"{exp['name']}[{exp['identifier']}] ({exp['socket_type']} -> {obs[1]})")
             if missing_or_changed:
                 issues.append({
                     "kind": "DROPPED_GEOMETRY_NODES_INPUTS",

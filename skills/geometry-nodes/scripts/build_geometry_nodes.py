@@ -77,15 +77,17 @@ def _build_source_node(
     group_in: bpy.types.Node,
     col_sock: Any | None,
     obj_sock: Any | None,
+    *,
+    pick_children: bool = False,
 ) -> tuple[Any, bool]:
     if col_sock is not None:
         node = ng.nodes.new("GeometryNodeCollectionInfo")
         node.location = (-200, -260)
         node.transform_space = "RELATIVE"
-        node.inputs["Separate Children"].default_value = True
-        node.inputs["Reset Children"].default_value = True
+        node.inputs["Separate Children"].default_value = bool(pick_children)
+        node.inputs["Reset Children"].default_value = bool(pick_children)
         ng.links.new(group_in.outputs[col_sock.name], node.inputs["Collection"])
-        return node.outputs["Instances"], True
+        return node.outputs["Instances"], bool(pick_children)
     node = ng.nodes.new("GeometryNodeObjectInfo")
     node.location = (-200, -260)
     node.transform_space = "RELATIVE"
@@ -290,6 +292,7 @@ def build_modifier(
     camera_object: str | None = None,
     cull_distance: float = 50.0,
     keep_host_geometry: bool = True,
+    pick_children: bool = False,
 ) -> dict[str, Any]:
     if mode not in ("surface-scatter", "grid-array", "curve-distribute"):
         raise ValueError(f"Unsupported mode: {mode}")
@@ -426,7 +429,7 @@ def build_modifier(
         cam_obj_sock,
         cull_dist_sock,
     )
-    source_geo_out, pick_instance = _build_source_node(ng, group_in, col_sock, obj_sock)
+    source_geo_out, pick_instance = _build_source_node(ng, group_in, col_sock, obj_sock, pick_children=pick_children)
     inst_out = _wire_instancing(
         ng,
         filtered_points,
@@ -545,6 +548,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--camera-object", help="Camera object for distance culling (default: scene active camera)")
     p.add_argument("--cull-distance", type=float, default=50.0, help="Camera culling max distance")
     p.add_argument("--hide-host-geometry", action="store_true", help="Output instances only without keeping host mesh/curve")
+    p.add_argument("--pick-children", action="store_true", help="For variation-pack collections, pick one separated child per point instead of instancing the whole assembled collection")
     p.add_argument("--save", action="store_true", help="Save the .blend file after building the modifier")
     return p.parse_args(argv)
 
@@ -577,6 +581,7 @@ def main() -> int:
         camera_object=args.camera_object,
         cull_distance=args.cull_distance,
         keep_host_geometry=not args.hide_host_geometry,
+        pick_children=args.pick_children,
     )
     if args.save:
         if not bpy.data.filepath:

@@ -1464,17 +1464,21 @@ def _audit_geometry_nodes_modifiers(
             for mat in info["materials"]:
                 if mat["mode"] == "local":
                     base = strip_blender_suffix(mat["name"])
-                    m_match = mat_name_to_asset.get(base)
-                    if m_match is not None and m_match[0] != asset_id:
+                    m_matches = mat_name_to_asset.get(base) or []
+                    if m_matches and not any(aid == asset_id for aid, _ in m_matches):
+                        owner_id, owner_info = m_matches[0]
+                        expected_src = ", ".join(
+                            sorted({inf.get("active_library_path", "linked material master") for _, inf in m_matches})
+                        )
                         _add_failure(
                             failures,
                             failing_object=f"{obj.name}.{mod.name} ({mat['node']})",
                             datablock_type="MATERIAL",
-                            expected_source=m_match[1].get("active_library_path", "linked material master"),
+                            expected_source=expected_src or owner_info.get("active_library_path", "linked material master"),
                             observed_source=f"local Material '{mat['name']}'",
                             rule_violated="LOCAL_GEOMETRY_NODES_MATERIAL",
                             repair_required=(
-                                f"Link material master '{m_match[0]}' via place_asset.py and assign it to "
+                                f"Link material master '{owner_id}' via place_asset.py and assign it to "
                                 f"Set Material node '{mat['node']}'."
                             ),
                         )
