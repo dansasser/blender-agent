@@ -83,14 +83,14 @@ def _build_source_node(
     if col_sock is not None:
         node = ng.nodes.new("GeometryNodeCollectionInfo")
         node.location = (-200, -260)
-        node.transform_space = "RELATIVE"
+        node.transform_space = "ORIGINAL"
         node.inputs["Separate Children"].default_value = bool(pick_children)
         node.inputs["Reset Children"].default_value = bool(pick_children)
         ng.links.new(group_in.outputs[col_sock.name], node.inputs["Collection"])
         return node.outputs["Instances"], bool(pick_children)
     node = ng.nodes.new("GeometryNodeObjectInfo")
     node.location = (-200, -260)
-    node.transform_space = "RELATIVE"
+    node.transform_space = "ORIGINAL"
     node.inputs["As Instance"].default_value = True
     ng.links.new(group_in.outputs[obj_sock.name], node.inputs["Object"])
     return node.outputs["Geometry"], False
@@ -314,6 +314,8 @@ def build_modifier(
     )
     if camera_object and cam_obj is None:
         raise ValueError(f"Camera object '{camera_object}' not found.")
+    if camera_cull and cam_obj is None:
+        raise ValueError("--camera-cull requires --camera-object or an active scene camera.")
 
     mod_name = modifier_name or f"GN_{mode.replace('-', '_')}"
     ng_name = node_group_name or f"BlenderBot_{mode.replace('-', '_')}_{host.name}"

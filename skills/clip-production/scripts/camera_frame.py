@@ -144,27 +144,29 @@ def _points(objects, depsgraph, vertices=False):
     """Return coordinates detached from evaluated datablocks before the next frame_set."""
     points = []
     target_originals = {ob.original for ob in objects}
-    gn_instances_by_orig = {}
+    gn_points_by_orig = {}
+    # Extract instance world coordinates immediately inside the depsgraph iterator
+    # (Blender forbids retaining DepsgraphObjectInstance wrappers past iteration).
     for inst in depsgraph.object_instances:
-        if inst.is_instance and inst.parent is not None and inst.parent.original in target_originals:
-            gn_instances_by_orig.setdefault(inst.parent.original, []).append(inst)
+        if not (inst.is_instance and inst.parent is not None and inst.parent.original in target_originals):
+            continue
+        iob = inst.object
+        if vertices and iob.type == "MESH" and iob.data.vertices:
+            ilocal = np.empty((len(iob.data.vertices), 3), dtype=np.float32)
+            iob.data.vertices.foreach_get("co", ilocal.ravel())
+        else:
+            ilocal = np.array(iob.bound_box, dtype=float)
+            if ilocal.shape != (8, 3) or np.all(ilocal == -1):
+                continue
+        imat = np.array(inst.matrix_world, dtype=float)
+        iworld = ilocal @ imat[:3, :3].T + imat[:3, 3]
+        if np.isfinite(iworld).all():
+            gn_points_by_orig.setdefault(inst.parent.original, []).append(iworld)
     for ob in objects:
         evaluated = ob.evaluated_get(depsgraph)
-        gn_insts = gn_instances_by_orig.get(ob.original, [])
-        if gn_insts:
-            for inst in gn_insts:
-                iob = inst.object
-                if vertices and iob.type == "MESH" and iob.data.vertices:
-                    ilocal = np.empty((len(iob.data.vertices), 3), dtype=np.float32)
-                    iob.data.vertices.foreach_get("co", ilocal.ravel())
-                else:
-                    ilocal = np.array(iob.bound_box, dtype=float)
-                    if ilocal.shape != (8, 3) or np.all(ilocal == -1):
-                        continue
-                imat = np.array(inst.matrix_world, dtype=float)
-                iworld = ilocal @ imat[:3, :3].T + imat[:3, 3]
-                if np.isfinite(iworld).all():
-                    points.append(iworld)
+        gn_pts = gn_points_by_orig.get(ob.original, [])
+        if gn_pts:
+            points.extend(gn_pts)
             if evaluated.type != "MESH" or not evaluated.data.vertices:
                 continue
         if vertices:

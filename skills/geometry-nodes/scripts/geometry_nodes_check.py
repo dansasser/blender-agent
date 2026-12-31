@@ -153,7 +153,7 @@ def audit_geometry_nodes(
         "file": bpy.data.filepath or "<unsaved>",
         "scene_role": scene_role,
         "modifier_count": len(modifiers_summary),
-        "total_instances": sum(m["instance_count"] for m in modifiers_summary),
+        "total_instances": sum(inst_counts.get(name, 0) for name in {m["object"] for m in modifiers_summary}),
         "modifiers": modifiers_summary,
         "suspected_manual_duplicates": suspected_manual_duplicates,
         "failure_count": len(failures),

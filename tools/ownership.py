@@ -1265,7 +1265,7 @@ def _gn_interface_input_map(ng: Any) -> dict[str, Any]:
         return out
     for item in iface.items_tree:
         if getattr(item, "item_type", "") == "SOCKET" and item.in_out == "INPUT":
-            out[item.name] = item
+            out[item.identifier] = item
     return out
 
 
@@ -1274,37 +1274,65 @@ def _resolve_gn_datablock_input(
     sock: Any,
     bound_inputs: dict[str, Any],
 ) -> Any:
-    if sock is None:
-        return None
-    if sock.is_linked and sock.links:
-        from_sock = sock.links[0].from_socket
+    seen_socks: set[int] = set()
+    cur = sock
+    while cur is not None:
+        sid = cur.as_pointer()
+        if sid in seen_socks:
+            return None
+        seen_socks.add(sid)
+        if not (cur.is_linked and cur.links):
+            return getattr(cur, "default_value", None)
+        from_sock = cur.links[0].from_socket
         from_node = from_sock.node
+        if from_node.bl_idname == "NodeReroute":
+            cur = from_node.inputs[0] if from_node.inputs else None
+            continue
         if from_node.bl_idname == "NodeGroupInput":
-            if from_sock.name in bound_inputs:
-                return bound_inputs[from_sock.name]
+            ident = getattr(from_sock, "identifier", from_sock.name)
+            if ident in bound_inputs:
+                return bound_inputs[ident]
             imap = _gn_interface_input_map(ng)
-            iface_sock = imap.get(from_sock.name)
+            iface_sock = imap.get(ident)
             return getattr(iface_sock, "default_value", None) if iface_sock is not None else None
         return None
-    return getattr(sock, "default_value", None)
+    return None
+
+
+def _downstream_consumers(out_sock: Any) -> list[str]:
+    """Return bl_idnames of non-reroute downstream nodes reachable from out_sock."""
+    targets: list[str] = []
+    if not (out_sock and out_sock.is_linked and out_sock.links):
+        return targets
+    stack = [lnk.to_node for lnk in out_sock.links if lnk.to_node is not None]
+    seen: set[int] = set()
+    while stack:
+        nd = stack.pop()
+        nid = nd.as_pointer()
+        if nid in seen:
+            continue
+        seen.add(nid)
+        if nd.bl_idname == "NodeReroute":
+            if nd.outputs and nd.outputs[0].is_linked:
+                for lnk in nd.outputs[0].links:
+                    if lnk.to_node is not None:
+                        stack.append(lnk.to_node)
+        else:
+            targets.append(nd.bl_idname)
+    return targets
 
 
 def _object_info_is_helper_only(node: Any) -> bool:
     """Return True if an Object Info node only feeds exclusion/camera distance helpers, not geometry/instances."""
     geo_out = node.outputs.get("Geometry")
-    geo_linked = bool(geo_out and geo_out.is_linked and geo_out.links)
-    if geo_linked:
-        targets = [lnk.to_node.bl_idname for lnk in geo_out.links if lnk.to_node is not None]
+    if geo_out and geo_out.is_linked and geo_out.links:
+        targets = _downstream_consumers(geo_out)
         if targets and all(t == "GeometryNodeProximity" for t in targets):
             return True
         return False
-    other_targets = []
+    other_targets: list[str] = []
     for out_name in ("Location", "Transform", "Rotation", "Scale"):
-        o = node.outputs.get(out_name)
-        if o and o.is_linked:
-            for lnk in o.links:
-                if lnk.to_node is not None:
-                    other_targets.append(lnk.to_node.bl_idname)
+        other_targets.extend(_downstream_consumers(node.outputs.get(out_name)))
     if not other_targets:
         return True
     return all(t in _GN_HELPER_CONSUMERS for t in other_targets)
@@ -1329,19 +1357,17 @@ def inspect_geometry_nodes_modifier(obj: Any, mod: Any) -> dict[str, Any]:
         }
 
     root_bound: dict[str, Any] = {}
-    for name, item in _gn_interface_input_map(ng).items():
+    for ident, item in _gn_interface_input_map(ng).items():
         if item.socket_type in ("NodeSocketObject", "NodeSocketCollection", "NodeSocketMaterial"):
-            root_bound[name] = _read_gn_mod_input(mod, item.identifier)
+            root_bound[ident] = _read_gn_mod_input(mod, ident)
 
-    visited: set[int] = set()
-
-    def _walk(tree: Any, bound: dict[str, Any], prefix: str) -> None:
+    def _walk(tree: Any, bound: dict[str, Any], prefix: str, active_stack: frozenset[int]) -> None:
         if tree is None:
             return
         tid = tree.as_pointer()
-        if tid in visited:
+        if tid in active_stack:
             return
-        visited.add(tid)
+        next_stack = active_stack | {tid}
         for node in tree.nodes:
             if getattr(node, "mute", False):
                 continue
@@ -1352,8 +1378,9 @@ def inspect_geometry_nodes_modifier(obj: Any, mod: Any) -> dict[str, Any]:
                 sub_bound: dict[str, Any] = {}
                 for inp in node.inputs:
                     if inp.type in ("OBJECT", "COLLECTION", "MATERIAL"):
-                        sub_bound[inp.name] = _resolve_gn_datablock_input(tree, inp, bound)
-                _walk(sub_tree, sub_bound, node_path)
+                        sub_ident = getattr(inp, "identifier", inp.name)
+                        sub_bound[sub_ident] = _resolve_gn_datablock_input(tree, inp, bound)
+                _walk(sub_tree, sub_bound, node_path, next_stack)
             elif bid == "GeometryNodeCollectionInfo":
                 col = _resolve_gn_datablock_input(tree, node.inputs.get("Collection"), bound)
                 if col is not None:
@@ -1393,7 +1420,7 @@ def inspect_geometry_nodes_modifier(obj: Any, mod: Any) -> dict[str, Any]:
             elif bid == "GeometryNodeRealizeInstances":
                 realize_nodes.append(node_path)
 
-    _walk(ng, root_bound, ng.name)
+    _walk(ng, root_bound, ng.name, frozenset())
 
     reason = ""
     for holder in (obj, ng):

@@ -52,9 +52,14 @@ _TOOLS_DIR = _find_tools_dir(Path(__file__).resolve().parent)
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 import ownership  # noqa: E402
-GN_SCRIPTS_DIR = _TOOLS_DIR.parent / "skills" / "geometry-nodes" / "scripts"
-if GN_SCRIPTS_DIR.is_dir() and str(GN_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(GN_SCRIPTS_DIR))
+for _gn_cand in (
+    Path(__file__).resolve().parents[2] / "geometry-nodes" / "scripts",
+    _TOOLS_DIR.parent / "skills" / "geometry-nodes" / "scripts",
+):
+    if _gn_cand.is_dir():
+        if str(_gn_cand) not in sys.path:
+            sys.path.insert(0, str(_gn_cand))
+        break
 import geometry_nodes_check  # noqa: E402
 
 ASSET_NAME_HINTS = ("asset", "prop", "char", "character", "hero", "mascot", "studio", "lookdev")
