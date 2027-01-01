@@ -16,6 +16,47 @@ Keep all five in force throughout the conversation. Then read the project's `PRO
 
 During orientation, once the startup files are read, ask the director whether they would like to install the optional ArtCraft companion tools: [LoopCraft](https://github.com/storytold/loopcraft) for sound effects and music, and [SoundCraft](https://github.com/storytold/soundcraft) for mixing and mastering. Both are free, open-source ArtCraft apps with built-in MCP servers. The easiest way to install them, or any of the other ArtCraft apps, is the ArtCraft Launcher from [getartcraft.com](https://getartcraft.com/). If the director says yes, follow **LoopCraft and SoundCraft: install and connect** in [Setup](playbook/SETUP.md) for the install and MCP connection steps. Ask once, and do not install anything or insist if they only want to work in Blender right now. Record their answer in the project.
 
+## Codex & CLI Agent First-Run Setup
+
+If you are Codex, OpenCode, or Claude Code, and this repository was just opened or the director asks you to set it up, do these steps in order before any production work. Do not guess at manual copy steps; these commands do the wiring for you.
+
+1. **Verify the package** from the repository root (the folder that holds this file):
+
+   ```sh
+   python -B tools/agent.py
+   ```
+
+   Expect **Verified package v009** and the packaged skills list, including `geometry-nodes`. This check also passes when `.agents/skills` is already linked to this repository's `skills` folder.
+
+2. **Wire the twelve skills** with one command, choosing the case that matches how the director works:
+
+   - **Working inside this clone** (Codex or OpenCode started in the repository root):
+
+     ```sh
+     python -B tools/agent.py --link-skills
+     ```
+
+     This links `.agents/skills` to this repository's `skills` folder: a directory junction on Windows (no administrator rights needed) or a relative symlink on macOS and Linux. It is safe to run again, and it refuses to replace a folder or a link that points somewhere else.
+
+   - **Starting a new project beside the repository** (the usual case, so productions stay outside the package):
+
+     ```sh
+     python -B tools/agent.py --init ../MyProject --codex
+     ```
+
+     This creates `../MyProject` from the project starter and copies all twelve skill folders into `../MyProject/.agents/skills`. For an existing project, run `python -B tools/agent.py --project ../MyProject --codex` instead. Add `--skills link` to link the project's `.agents/skills` to this package instead of copying. Then start Codex from the project folder.
+
+   - **Codex plugin**, if the director prefers installing skills once for every project:
+
+     ```sh
+     codex plugin marketplace add dansasser/blender-agent
+     codex plugin add blender-agent@dansasser-blender-agent
+     ```
+
+     A plugin-only install gives Codex the skills, but not this repository's [AGENTS.md](AGENTS.md), [workspace](workspace/TOOLS.md) files, playbook, or [ownership.py](tools/ownership.py). Keep a local clone of this repository as well, and read those files from it.
+
+3. **Check the Blender connection.** Run `codex mcp list` (`opencode mcp list` or `claude mcp list` in those apps) and look for `blender`. If it is missing, follow steps 4 and 5 of [Setup](playbook/SETUP.md). Type `/skills` in Codex to confirm the skills are listed. Then continue with the startup files above, and ask once about the optional LoopCraft and SoundCraft companions as described under Startup.
+
 ## Asset and set workflow
 
 - **Creating or rebuilding an asset:** check the project library first, then follow [asset-creation](skills/asset-creation/SKILL.md). Ask the director whether they want **Quick Blockout** (fast primitives/proxies clearly labeled as a blockout) or **Professional Asset Build** (staged gates) unless they already chose. Never combine geometry, materials, hair/fur grooming, rigging and export into a single unreviewed hero pass—stop and show neutral gray multi-angle stills for approval before advancing to lookdev, grooming or rigging.

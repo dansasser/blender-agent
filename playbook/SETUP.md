@@ -44,9 +44,19 @@ python -B tools/agent.py --project ../MyProject
 
 Expect **Project created** and **Project brief found**. MyProject now sits beside the package. Open it and fill in [PROJECT.md](../templates/project/PROJECT.md) and [USER.md](../templates/project/USER.md). [LEARNING.md](../templates/project/LEARNING.md) is for lessons along the way. [AGENTS.md](../templates/project/AGENTS.md) tells your agent app where this package is, so it reads the agent’s instructions every time. If you move the package later, correct the folder name in that file. If it already exists, use the second command to check it or choose a different new name throughout. Keep your scenes and reviews in that project.
 
+**One command for Codex or OpenCode.** Add `--codex` and the same command also puts all twelve skills into the new project’s `.agents/skills` folder, so you do not copy them by hand in step 3:
+
+```sh
+python -B tools/agent.py --init ../MyProject --codex
+```
+
+Expect **Project created** and **Project skills copied**. By default the skill folders are copied, which works on Windows, macOS and Linux and keeps working if the project moves. For a project that already exists, run `python -B tools/agent.py --project ../MyProject --codex`. Use `--skills link` instead of `--codex` if you want the project’s `.agents/skills` to link to this package’s [skills](../skills) folder, or `--skills copy` to copy them explicitly. The command never replaces a `.agents/skills` folder that already holds different files.
+
 ## 3 · Give the agent its skills
 
-Each app looks for skills in a particular folder inside your project. Create that folder, then copy in the skills you need from this package’s [skills](../skills) folder. Copy **whole folders** and leave the package as it is.
+**Codex and OpenCode in one command.** If you created the project with `--init ../MyProject --codex` in step 2, its skills are already in place; skip to the check below. For an existing project, run `python -B tools/agent.py --project ../MyProject --codex` from this package folder. If you work directly inside a clone of this repository, run `python -B tools/agent.py --link-skills` there instead (see **Link the skills from a clone** below).
+
+Each app looks for skills in a particular folder inside your project. To do it by hand, create that folder, then copy in the skills you need from this package’s [skills](../skills) folder. Copy **whole folders** and leave the package as it is.
 
 | Agent app | Folder in your project | How to see what it found |
 |---|---|---|
@@ -106,11 +116,21 @@ codex plugin add blender-agent@dansasser-blender-agent
 
 You can also install it from the Plugins Directory in the ChatGPT desktop app, or copy the skills as described above.
 
+**Plugin-only or local clone.** A plugin install gives Codex the twelve skills. A local clone (or extracted release) of this repository also gives it [AGENTS.md](../AGENTS.md), the [workspace](../workspace/TOOLS.md) startup files, the playbook, [tools/ownership.py](../tools/ownership.py) and the project starter. If you install the plugin, keep a local clone too and point Codex at it, or start a project with `--init ../MyProject --codex`, so Codex reads the startup rules and can run the ownership checks. A local clone with `--link-skills`, or a project created with `--codex`, gives Codex the same skills without the plugin.
+
 OpenCode needs no plugin. It finds skills on its own in `.agents/skills`, `.claude/skills` and `.opencode/skills`.
 
-**Link the skills from a clone.** If you use Codex or OpenCode and work directly inside a cloned copy of this repository, you can link the repository’s own [skills](../skills) folder at `.agents/skills` instead of copying the skills. Run these commands from the repository root.
+**Link the skills from a clone.** If you use Codex or OpenCode and work directly inside a cloned copy of this repository, link the repository’s own [skills](../skills) folder at `.agents/skills` instead of copying the skills. Run this command from the repository root. It works the same on Windows, macOS and Linux:
 
-Windows, in PowerShell (a junction does not need administrator rights):
+```sh
+python -B tools/agent.py --link-skills
+```
+
+On Windows it creates a directory junction, which does not need administrator rights. On macOS and Linux it creates the relative symbolic link `../skills`. Running it again is safe. It refuses to replace a non-empty real folder or a link that points somewhere else.
+
+To make the same link by hand:
+
+Windows, in PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force .agents

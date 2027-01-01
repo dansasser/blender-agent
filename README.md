@@ -142,6 +142,16 @@ Expect **Verified package v009** and the packaged skills list. Then follow [Inst
 
 Keep this folder together and unchanged. Your productions live in their own folders.
 
+## Using with Codex
+
+Codex reads [AGENTS.md](AGENTS.md) as soon as it opens this repository. The **Codex & CLI Agent First-Run Setup** section there tells it exactly how to verify the package, wire the twelve skills, and check the Blender MCP connection. The one-command options are:
+
+- **Work inside this clone:** `python -B tools/agent.py --link-skills` links `.agents/skills` to the repository’s [skills](skills) folder, so Codex finds every skill with `/skills`.
+- **Start a project beside the repository:** `python -B tools/agent.py --init ../MyProject --codex` creates the project and copies all twelve skills into `../MyProject/.agents/skills` in one step. For an existing project, use `python -B tools/agent.py --project ../MyProject --codex`.
+- **Install the Codex plugin:** `codex plugin marketplace add dansasser/blender-agent`, then `codex plugin add blender-agent@dansasser-blender-agent`. The plugin installs the skills only, so keep a local clone for [AGENTS.md](AGENTS.md), the [workspace](workspace/TOOLS.md) files, and [tools/ownership.py](tools/ownership.py).
+
+Then run `codex mcp list` to confirm `blender` is connected. Details for each agent app are in [Install and connect](playbook/SETUP.md).
+
 ## Where to go
 
 | Where you are | Go to |

@@ -1,7 +1,7 @@
 {
   "name": "blender-agent",
   "version": "0.9.0",
-  "description": "A portable AI agent for Blender video production: asset creation, set creation, staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
+  "description": "A portable AI agent for Blender video production: asset creation, set creation, Geometry Nodes instancing, staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, with a single-source-of-truth Asset Ownership Contract, under your direction.",
   "author": {
     "name": "Daniel T. Sasser II",
     "url": "https://gorombo.com/"
@@ -9,12 +9,19 @@
   "homepage": "https://github.com/dansasser/blender-agent",
   "repository": "https://github.com/dansasser/blender-agent",
   "license": "MIT",
-  "keywords": ["blender", "animation", "video-production", "skills"],
+  "keywords": [
+    "blender",
+    "animation",
+    "video-production",
+    "skills",
+    "geometry-nodes",
+    "asset-ownership"
+  ],
   "skills": "./skills/",
   "interface": {
     "displayName": "Blender Agent",
     "shortDescription": "Blender video production under your direction.",
-    "longDescription": "A portable AI agent for Blender video production: asset creation, set creation, staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, under your direction.",
+    "longDescription": "A portable AI agent for Blender video production: asset creation, set creation, Geometry Nodes instancing, staging, rigging and expressions, animation, quality checks, clips, voices, sound design and mixing, with a single-source-of-truth Asset Ownership Contract, under your direction. Includes the geometry-nodes skill for instanced repeated, modular, or scattered elements, and ownership checks so scenes link approved masters instead of appending copies. The plugin installs the skills; keep a local clone of the repository for AGENTS.md, the workspace files, and tools/ownership.py.",
     "developerName": "Daniel T. Sasser II",
     "category": "Productivity",
     "capabilities": [],
